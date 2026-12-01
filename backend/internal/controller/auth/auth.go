@@ -25,22 +25,22 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/service/token"
 )
 
-var (
+const (
 	// ErrUnknownProvider is returned for a provider that is not configured.
-	ErrUnknownProvider = errors.New("unknown provider")
+	ErrUnknownProvider errstr = "unknown provider"
 	// ErrInvalidState is returned when the OAuth state is missing, forged,
 	// expired or not the one pinned in the browser.
-	ErrInvalidState = errors.New("invalid oauth state")
+	ErrInvalidState errstr = "invalid oauth state"
 	// ErrEmailNotVerified is returned when the provider has no verified
 	// email for the user.
-	ErrEmailNotVerified = errors.New("email not verified")
+	ErrEmailNotVerified errstr = "email not verified"
 	// ErrProviderExchange is returned when the provider rejects the code.
-	ErrProviderExchange = errors.New("provider exchange failed")
+	ErrProviderExchange errstr = "provider exchange failed"
 	// ErrProviderUnavailable is returned when the provider cannot start a
 	// sign-in, e.g. its OpenID Connect discovery fails.
-	ErrProviderUnavailable = errors.New("provider unavailable")
+	ErrProviderUnavailable errstr = "provider unavailable"
 	// ErrUnauthorized is returned for a missing or invalid session.
-	ErrUnauthorized = errors.New("unauthorized")
+	ErrUnauthorized errstr = "unauthorized"
 )
 
 type (

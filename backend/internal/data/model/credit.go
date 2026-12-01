@@ -5,19 +5,18 @@
 package model
 
 import (
-	"errors"
 	"time"
 
 	"gorm.io/gorm"
 )
 
-var (
+const (
 	// ErrLedgerAppendOnly is returned when a ledger entry is updated or
 	// deleted.
-	ErrLedgerAppendOnly = errors.New("ledger is append-only")
+	ErrLedgerAppendOnly errstr = "ledger is append-only"
 	// ErrMappingImmutable is returned when an external ID or operation
 	// mapping is updated or deleted.
-	ErrMappingImmutable = errors.New("mappings are immutable")
+	ErrMappingImmutable errstr = "mappings are immutable"
 )
 
 // Bucket types.

@@ -14,7 +14,6 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 )
 
@@ -32,7 +31,7 @@ const (
 
 // ErrDecrypt is returned when data cannot be opened: a wrong master key, or
 // data that was changed.
-var ErrDecrypt = errors.New("decrypt failed: wrong " + MasterKeyEnv + " or corrupted data")
+const ErrDecrypt errstr = "decrypt failed: wrong " + MasterKeyEnv + " or corrupted data"
 
 type (
 	// Service encrypts and decrypts with authenticated encryption. aad is

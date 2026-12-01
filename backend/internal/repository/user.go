@@ -17,7 +17,7 @@ import (
 )
 
 // ErrNotFound is returned when a record does not exist.
-var ErrNotFound = errors.New("not found")
+const ErrNotFound errstr = "not found"
 
 type (
 	// UserRepository persists users.

@@ -43,38 +43,38 @@ const (
 // _planName is what a plan's name may be: it goes in URL paths.
 var _planName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
-var (
+const (
 	// ErrServiceNotFound is returned for an unknown service.
-	ErrServiceNotFound = errors.New("service not found")
+	ErrServiceNotFound errstr = "service not found"
 	// ErrInvalidOrg is returned for an org ID that is empty or longer
 	// than 64 characters.
-	ErrInvalidOrg = errors.New("invalid org")
+	ErrInvalidOrg errstr = "invalid org"
 	// ErrInvalidUser is returned for a user ID that is empty or longer
 	// than 64 characters.
-	ErrInvalidUser = errors.New("invalid user")
+	ErrInvalidUser errstr = "invalid user"
 	// ErrInvalidLimit is returned for a plan limit with an unknown scope,
 	// window or unit, a count outside 1..MaxPeriodCount or negative
 	// credits, or for more than MaxPlanLimits limits.
-	ErrInvalidLimit = errors.New("invalid limit")
+	ErrInvalidLimit errstr = "invalid limit"
 	// ErrDuplicateLimit is returned for two limits of a plan with the same
 	// scope and window.
-	ErrDuplicateLimit = errors.New("two limits have the same scope and window")
+	ErrDuplicateLimit errstr = "two limits have the same scope and window"
 	// ErrInvalidPlan is returned for a plan name that is empty, longer
 	// than 64 characters or not made of letters, digits, '.', '_' and '-'.
-	ErrInvalidPlan = errors.New("invalid plan name")
+	ErrInvalidPlan errstr = "invalid plan name"
 	// ErrPlanNotFound is returned for an unknown plan.
-	ErrPlanNotFound = errors.New("plan not found")
+	ErrPlanNotFound errstr = "plan not found"
 	// ErrPlanInUse is returned when deleting a plan an org or user is on,
 	// or the service's default.
-	ErrPlanInUse = errors.New("plan is in use")
+	ErrPlanInUse errstr = "plan is in use"
 	// ErrInvalidCredits is returned for a grant of less than 1 credit.
-	ErrInvalidCredits = errors.New("credits must be positive")
+	ErrInvalidCredits errstr = "credits must be positive"
 	// ErrInvalidRequestID is returned for a grant request ID longer than
 	// 32 characters.
-	ErrInvalidRequestID = errors.New("invalid request id")
+	ErrInvalidRequestID errstr = "invalid request id"
 	// ErrRequestConflict is returned when a grant's request ID was used
 	// before.
-	ErrRequestConflict = errors.New("request id was used for another request")
+	ErrRequestConflict errstr = "request id was used for another request"
 )
 
 type (

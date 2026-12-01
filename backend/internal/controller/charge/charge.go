@@ -27,34 +27,34 @@ const (
 	_maxOperationLen = 128
 )
 
-var (
+const (
 	// ErrInvalidRequestID is returned for a request ID that is empty or
 	// longer than 32 characters.
-	ErrInvalidRequestID = errors.New("invalid request id")
+	ErrInvalidRequestID errstr = "invalid request id"
 	// ErrInvalidChargeRequestID is returned for a refund's charge request
 	// ID that is empty or longer than 32 characters.
-	ErrInvalidChargeRequestID = errors.New("invalid charge request id")
+	ErrInvalidChargeRequestID errstr = "invalid charge request id"
 	// ErrInvalidOrg is returned for an org ID that is empty or longer
 	// than 64 characters.
-	ErrInvalidOrg = errors.New("invalid org")
+	ErrInvalidOrg errstr = "invalid org"
 	// ErrInvalidUser is returned for a user ID that is empty or longer
 	// than 64 characters.
-	ErrInvalidUser = errors.New("invalid user")
+	ErrInvalidUser errstr = "invalid user"
 	// ErrInvalidCredits is returned for a charge of less than 1 credit.
-	ErrInvalidCredits = errors.New("credits must be positive")
+	ErrInvalidCredits errstr = "credits must be positive"
 	// ErrInvalidOperation is returned for an operation longer than 128
 	// characters.
-	ErrInvalidOperation = errors.New("operation is too long")
+	ErrInvalidOperation errstr = "operation is too long"
 	// ErrRequestConflict is returned when a request ID is reused for
 	// another request: a charge of a different org, user or number of
 	// credits, or a refund of another charge.
-	ErrRequestConflict = errors.New("request id was used for another request")
+	ErrRequestConflict errstr = "request id was used for another request"
 	// ErrChargeNotFound is returned when refunding an unknown request.
-	ErrChargeNotFound = errors.New("charge not found")
+	ErrChargeNotFound errstr = "charge not found"
 	// ErrNotCharged is returned when refunding a refused charge.
-	ErrNotCharged = errors.New("charge was refused")
+	ErrNotCharged errstr = "charge was refused"
 	// ErrServiceNotFound is returned when the calling service is gone.
-	ErrServiceNotFound = errors.New("service not found")
+	ErrServiceNotFound errstr = "service not found"
 )
 
 type (

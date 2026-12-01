@@ -37,14 +37,14 @@ const (
 	_retryDelay = 100 * time.Millisecond
 )
 
-var (
+const (
 	// ErrUnavailable is wrapped by the error of an operation that could not
 	// reach topup.sh: a network error, a timeout, or a 5xx or 429 answer on
 	// every attempt.
-	ErrUnavailable = errors.New("topup.sh is unavailable")
+	ErrUnavailable errstr = "topup.sh is unavailable"
 	// ErrInvalidConfig is returned by New for a missing or malformed base
 	// URL or API key.
-	ErrInvalidConfig = errors.New("invalid topup.sh client config")
+	ErrInvalidConfig errstr = "invalid topup.sh client config"
 )
 
 // Config sets up a Client.
@@ -140,7 +140,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 }
 
 // errRetry marks an attempt worth retrying.
-var errRetry = errors.New("retryable")
+const errRetry errstr = "retryable"
 
 // send makes one attempt.
 func (c *Client) send(ctx context.Context, method string, u *url.URL, payload []byte, out any, accepted []int) (int, error) {

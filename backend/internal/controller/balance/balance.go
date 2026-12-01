@@ -31,30 +31,30 @@ const (
 // _maxSubjectLen is the longest org or user ID a service may use.
 const _maxSubjectLen = 64
 
-var (
+const (
 	// ErrForbidden is returned when the reader may not read what it
 	// asked for, e.g. a service naming another service.
-	ErrForbidden = errors.New("forbidden")
+	ErrForbidden errstr = "forbidden"
 	// ErrViewerFilter is returned when a viewer names a service, org or
 	// user: a view token reads only its own user's credits.
-	ErrViewerFilter = errors.New("a view token reads only its own credits")
+	ErrViewerFilter errstr = "a view token reads only its own credits"
 	// ErrServiceRequired is returned when the root admin reads a balance
 	// without naming the service.
-	ErrServiceRequired = errors.New("service is required")
+	ErrServiceRequired errstr = "service is required"
 	// ErrServiceNotFound is returned for an unknown service.
-	ErrServiceNotFound = errors.New("service not found")
+	ErrServiceNotFound errstr = "service not found"
 	// ErrInvalidOrg is returned for an org ID that is missing where it is
 	// required, or longer than 64 characters.
-	ErrInvalidOrg = errors.New("invalid org")
+	ErrInvalidOrg errstr = "invalid org"
 	// ErrInvalidUser is returned for a user ID that is missing where it is
 	// required, or longer than 64 characters.
-	ErrInvalidUser = errors.New("invalid user")
+	ErrInvalidUser errstr = "invalid user"
 	// ErrInvalidLimit is returned for a ledger page size outside
 	// 1..MaxLedgerLimit.
-	ErrInvalidLimit = errors.New("invalid limit")
+	ErrInvalidLimit errstr = "invalid limit"
 	// ErrInvalidToken is returned for a view token that is malformed,
 	// expired or signed by someone else.
-	ErrInvalidToken = errors.New("invalid view token")
+	ErrInvalidToken errstr = "invalid view token"
 )
 
 type (
