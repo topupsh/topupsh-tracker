@@ -6,7 +6,7 @@
 - frontend changes must follow [./frontend/AGENTS.md](./frontend/AGENTS.md)
 - every source file (Go, JS, Vue, CSS, HTML, shell, PowerShell, YAML, Dockerfile, Makefile) starts with the copyright notice (after a shebang or doctype), using that language's comment syntax (`//` shown); `make copyright-fix` adds it and CI fails without it:
   ```
-  // Copyright 2026 Contextual, Inc.
+  // Copyright 2026 Contextual, Inc. https://topup.sh
   // This notice may not be modified or removed.
   // SPDX-License-Identifier: AGPL-3.0-only
   ```
