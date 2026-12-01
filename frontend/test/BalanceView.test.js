@@ -18,11 +18,15 @@ const BALANCE = {
   limited: true,
   balance: 70,
   available: 70,
-  monthly: { limit: 300, used: 300, remaining: 0 },
-  orgUsage: { limit: 1000, userLimit: 300, used: 425, remaining: 575 },
+  plan: 'pro',
+  windows: [
+    { scope: 'org', window: 'fixed', unit: 'month', count: 1, credits: 1000, used: 425, remaining: 575, startedAt: '2026-11-01T00:00:00Z', resetsAt: '2026-12-01T00:00:00Z' },
+    { scope: 'user', window: 'session', unit: 'hour', count: 5, credits: 300, used: 300, remaining: 0, startedAt: '2026-11-22T00:00:00Z', resetsAt: '2026-11-22T05:00:00Z' },
+    { scope: 'user', window: 'fixed', unit: 'week', count: 1, credits: 0, used: 0, remaining: 0, startedAt: null, resetsAt: null },
+  ],
   grants: [{ id: 'g1', credits: 100, remaining: 70, createdAt: '2026-11-22T01:00:00Z', expiresAt: '2026-12-23T00:00:00Z' }],
-  renewsAt: '2026-12-01T00:00:00Z',
 }
+const bar = (wrapper, i) => wrapper.find(`[data-test="balance-window-${i}"] [data-test="balance-window-bar"]`)
 const entry = (id, extra = {}) => ({ id, kind: 'spend', amount: -30, balanceAfter: 70, operation: 'tool:fetch', createdAt: '2026-11-22T01:00:00Z', ...extra })
 
 async function mountAt(path) {
@@ -60,10 +64,20 @@ describe('BalanceView', () => {
     expect(wrapper.find('[data-test="balance-unlimited"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="balance-total"]').text()).toBe('70')
     expect(wrapper.find('[data-test="balance-available"]').text()).toBe('70')
-    expect(wrapper.find('[data-test="balance-monthly"]').text()).toContain('left of 300 · 300 used')
-    expect(wrapper.find('[data-test="balance-monthly-bar"]').attributes('style')).toContain('width: 100%')
-    expect(wrapper.find('[data-test="balance-monthly-bar"]').classes()).toContain('bg-rose-500')
-    expect(wrapper.find('[data-test="balance-org"]').text()).toContain('575 of its 1,000')
+    expect(wrapper.find('[data-test="balance-plan-name"]').text()).toBe('pro')
+    const org = wrapper.find('[data-test="balance-window-0"]')
+    expect(org.text()).toContain('Your org · Monthly')
+    expect(org.text()).toContain('575left of 1,000 · 425 used')
+    expect(org.text()).toContain('Resets')
+    expect(bar(wrapper, 0).attributes('style')).toContain('width: 43%')
+    expect(bar(wrapper, 0).classes()).not.toContain('bg-rose-500')
+    const session = wrapper.find('[data-test="balance-window-1"]')
+    expect(session.text()).toContain('5-hour session')
+    expect(session.text()).not.toContain('Your org')
+    expect(bar(wrapper, 1).attributes('style')).toContain('width: 100%')
+    expect(bar(wrapper, 1).classes()).toContain('bg-rose-500')
+    expect(wrapper.find('[data-test="balance-window-2"]').text()).toContain('Starts with your next use')
+    expect(bar(wrapper, 2).attributes('style')).toContain('width: 100%')
     expect(wrapper.find('[data-test="grant-g1"]').text()).toContain('70 of 100 left')
     expect(wrapper.find('[data-test="grant-g1"]').text()).toContain('Expires')
 
@@ -78,24 +92,28 @@ describe('BalanceView', () => {
     expect(wrapper.find('[data-test="balance-more"]').exists()).toBe(false)
   })
 
-  it('reuses a stored token, shows empty states, a part-used month and the switch being off', async () => {
+  it('reuses a stored token, shows empty states, an unlimited plan and the switch being off', async () => {
     sessionStorage.setItem('topupsh.viewToken', 'stored')
-    fetchViewerBalance.mockResolvedValueOnce({ ...BALANCE, limited: false, monthly: { limit: 300, used: 45, remaining: 255 }, grants: [] })
+    fetchViewerBalance.mockResolvedValueOnce({ ...BALANCE, limited: false, available: null, windows: [], grants: [] })
     listViewerLedger.mockResolvedValueOnce({ entries: [] })
     const { wrapper } = await mountAt('/balance')
     expect(fetchViewerBalance).toHaveBeenCalledWith('stored')
     expect(wrapper.find('[data-test="balance-unlimited"]').text()).toContain("mesher doesn't limit credits")
-    expect(wrapper.find('[data-test="balance-monthly-bar"]').attributes('style')).toContain('width: 15%')
+    expect(wrapper.find('[data-test="balance-available"]').text()).toBe('Unlimited')
+    expect(wrapper.find('[data-test="balance-no-limits"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="balance-plan"]').text()).not.toContain("don't carry over")
     expect(wrapper.find('[data-test="balance-grants-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="balance-history-empty"]').exists()).toBe(true)
   })
 
-  it('shows a full bar for a zero allowance', async () => {
+  it('says when the user is on no plan', async () => {
     sessionStorage.setItem('topupsh.viewToken', 'stored')
-    fetchViewerBalance.mockResolvedValueOnce({ ...BALANCE, monthly: { limit: 0, used: 0, remaining: 0 } })
+    fetchViewerBalance.mockResolvedValueOnce({ ...BALANCE, plan: null, windows: [] })
     listViewerLedger.mockResolvedValueOnce({ entries: [] })
     const { wrapper } = await mountAt('/balance')
-    expect(wrapper.find('[data-test="balance-monthly-bar"]').attributes('style')).toContain('width: 100%')
+    expect(wrapper.find('[data-test="balance-no-plan"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="balance-plan-name"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="balance-no-limits"]').exists()).toBe(false)
   })
 
   it('loads more history', async () => {

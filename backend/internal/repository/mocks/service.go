@@ -140,21 +140,6 @@ func (mr *MockServiceRepositoryMockRecorder) RevokeServiceAPIKey(ctx, serviceID,
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeServiceAPIKey", reflect.TypeOf((*MockServiceRepository)(nil).RevokeServiceAPIKey), ctx, serviceID, id, at)
 }
 
-// SetServiceDefaults mocks base method.
-func (m *MockServiceRepository) SetServiceDefaults(ctx context.Context, name string, orgLimit int64, userLimit *int64) (model.Service, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetServiceDefaults", ctx, name, orgLimit, userLimit)
-	ret0, _ := ret[0].(model.Service)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// SetServiceDefaults indicates an expected call of SetServiceDefaults.
-func (mr *MockServiceRepositoryMockRecorder) SetServiceDefaults(ctx, name, orgLimit, userLimit interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetServiceDefaults", reflect.TypeOf((*MockServiceRepository)(nil).SetServiceDefaults), ctx, name, orgLimit, userLimit)
-}
-
 // SetServiceEnabled mocks base method.
 func (m *MockServiceRepository) SetServiceEnabled(ctx context.Context, name string, enabled bool) (model.Service, error) {
 	m.ctrl.T.Helper()

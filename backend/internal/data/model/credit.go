@@ -22,6 +22,8 @@ var (
 
 // Bucket types.
 const (
+	// BucketTypeMonthly was a user's monthly allowance; plans replaced it
+	// and no bucket of this type is written any more.
 	BucketTypeMonthly BucketType = iota + 1
 	BucketTypeGrant
 )
@@ -31,6 +33,8 @@ const (
 	EntryTypeSpend EntryType = iota + 1
 	EntryTypeRefund
 	EntryTypeGrant
+	// EntryTypeRenewal and EntryTypeLimit were monthly bucket changes;
+	// plans replaced them and they are no longer written.
 	EntryTypeRenewal
 	EntryTypeLimit
 	EntryTypeExpiry
@@ -50,8 +54,12 @@ const (
 
 // Refusal reasons of a refused charge.
 const (
+	// RefusalReasonOrgLimit is an org limit of the org's plan.
 	RefusalReasonOrgLimit RefusalReason = iota + 1
+	// RefusalReasonUserLimit is a user limit of the user's plan.
 	RefusalReasonUserLimit
+	// RefusalReasonNoPlan is a user on no plan without the grants to pay.
+	RefusalReasonNoPlan
 )
 
 type (
@@ -99,27 +107,9 @@ type (
 		MappingID int64 `gorm:"uniqueIndex:idx_operation_mappings_service_mapping;not null"`
 	}
 
-	// OrgLimit holds a service's monthly limits for one org.
-	OrgLimit struct {
-		ID           int64 `gorm:"primaryKey;autoIncrement:false"`
-		CreatedAt    time.Time
-		UpdatedAt    time.Time
-		ServiceID    int64 `gorm:"uniqueIndex:idx_org_limits_service_org;not null"`
-		OrgMappingID int64 `gorm:"uniqueIndex:idx_org_limits_service_org;not null"`
-		// OrgID is the service's own org ID, which OrgMappingID maps; it
-		// is not stored here.
-		OrgID string `gorm:"-"`
-		// MonthlyLimit is the credits the whole org may use in a month. It
-		// defaults to 0; an org without a row gets its service's
-		// DefaultOrgLimit.
-		MonthlyLimit int64 `gorm:"not null;default:0"`
-		// UserLimit is the credits each user of the org may use in a month;
-		// nil means uncapped.
-		UserLimit *int64
-	}
-
-	// CreditBucket is a lot of credits a user can spend, either the monthly
-	// allowance or an admin grant. Buckets are spent FIFO by CreatedAt.
+	// CreditBucket is a lot of credits a user can spend beyond their plan:
+	// an admin grant. Buckets are spent FIFO by CreatedAt, once the plan's
+	// limits leave no room.
 	CreditBucket struct {
 		ID            int64     `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt     time.Time `gorm:"index:idx_credit_buckets_fifo,priority:4;not null"`
@@ -169,16 +159,23 @@ type (
 		// RefundOf is the ID of the spend entry a refund entry gives back;
 		// a spend is refunded once.
 		RefundOf *int64 `gorm:"uniqueIndex:idx_ledger_entries_refund_of"`
-		// Amount is signed: negative takes credits away. A refund entry's
-		// is what it gave back: credits whose bucket had expired are not
-		// returned, so it can be 0. A refusal entry's is 0.
-		Amount       int64 `gorm:"not null"`
+		// Amount is signed: negative takes credits away. A spend's is all
+		// it charged, from the plan and from grants. A refund entry's is
+		// what it gave back: credits whose bucket expired or whose windows
+		// all reset since are not, so it can be 0. A refusal entry's is 0.
+		Amount int64 `gorm:"not null"`
+		// BalanceAfter is the user's unexpired grant credits after the
+		// entry.
 		BalanceAfter int64 `gorm:"not null"`
 		// RefusalReason is set on refusal entries.
 		RefusalReason RefusalReason `gorm:"type:smallint;not null;default:0"`
-		// OrgRemaining is what was left of the org limit after a spend,
-		// refusal or refund entry; 0 on the others.
-		OrgRemaining int64 `gorm:"not null;default:0"`
+		// WindowID is the window usage whose limit refused a refusal
+		// entry; 0 on the others and on a no-plan refusal.
+		WindowID int64 `gorm:"not null;default:0"`
+		// AvailableAfter is what the user could spend after a spend,
+		// refusal or refund entry: their plan's room plus their grants.
+		// It is nil on the other entries and while the plan has no limit.
+		AvailableAfter *int64
 		// ActorType is who or what made the change: the service, the admin
 		// or the scheduler.
 		ActorType ActorType `gorm:"type:smallint;not null"`

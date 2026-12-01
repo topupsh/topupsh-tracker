@@ -40,7 +40,11 @@ func TestCreditAdmin_RequireRoot(t *testing.T) {
 	app, _, setup := newCreditAdminApp(t)
 	for _, rq := range []struct{ method, target string }{
 		{http.MethodPut, "/api/v1/services/mesher/enabled"},
-		{http.MethodPut, "/api/v1/orgs/o1/limits"},
+		{http.MethodPut, "/api/v1/orgs/o1/plan"},
+		{http.MethodPut, "/api/v1/orgs/o1/users/u1/plan"},
+		{http.MethodGet, "/api/v1/services/mesher/plans"},
+		{http.MethodPut, "/api/v1/services/mesher/plans/pro"},
+		{http.MethodDelete, "/api/v1/services/mesher/plans/pro"},
 		{http.MethodPost, "/api/v1/grants"},
 		{http.MethodGet, "/api/v1/services"},
 		{http.MethodPut, "/api/v1/services/mesher/defaults"},
@@ -64,7 +68,7 @@ func TestCreditAdmin_UpdateServiceEnabled(t *testing.T) {
 		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/enabled", `{"enabled":true}`, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 		assert.Equal(t, fiber.MIMEApplicationJSON, res.Header.Get(fiber.HeaderContentType))
-		assert.JSONEq(t, `{"name":"mesher","enabled":true,"defaultOrgLimit":0,"defaultUserLimit":null}`, body)
+		assert.JSONEq(t, `{"name":"mesher","enabled":true}`, body)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _, setup := newCreditAdminApp(t)
@@ -90,42 +94,122 @@ func TestCreditAdmin_UpdateServiceEnabled(t *testing.T) {
 	})
 }
 
-func TestCreditAdmin_UpdateOrgLimits(t *testing.T) {
-	t.Run("ok", func(t *testing.T) {
+func TestCreditAdmin_UpdatePlanAssignment(t *testing.T) {
+	t.Run("org", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		monthly := int64(1000)
-		credits.EXPECT().SetOrgLimits(gomock.Any(), &entity.SetOrgLimitsRequest{ServiceName: "mesher", OrgID: "o1", MonthlyLimit: &monthly}).
-			Return(&entity.SetOrgLimitsResponse{
-				Service:  entity.Service{Name: "mesher"},
-				OrgLimit: entity.OrgLimit{OrgID: "o1", MonthlyLimit: 1000},
-			}, nil)
-		res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/limits", `{"service":"mesher","orgLimit":1000}`, _rootCookie)
+		credits.EXPECT().AssignPlan(gomock.Any(), &entity.AssignPlanRequest{ServiceName: "mesher", OrgID: "o1", Plan: "pro"}).
+			Return(&entity.AssignPlanResponse{Service: entity.Service{Name: "mesher"}, OrgID: "o1", Plan: "pro"}, nil)
+		res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/plan", `{"service":"mesher","plan":"pro"}`, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.JSONEq(t, `{"service":"mesher","org":"o1","orgLimit":1000,"userLimit":null}`, body)
+		assert.JSONEq(t, `{"service":"mesher","org":"o1","plan":"pro"}`, body)
+	})
+	t.Run("user", func(t *testing.T) {
+		app, credits, setup := newCreditAdminApp(t)
+		asRoot(setup)
+		credits.EXPECT().AssignPlan(gomock.Any(), &entity.AssignPlanRequest{ServiceName: "mesher", OrgID: "o1", UserID: "u1"}).
+			Return(&entity.AssignPlanResponse{Service: entity.Service{Name: "mesher"}, OrgID: "o1", UserID: "u1"}, nil)
+		res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/users/u1/plan", `{"service":"mesher","plan":null}`, _rootCookie)
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","plan":null}`, body)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		res, _ := send(t, app, http.MethodPut, "/api/v1/orgs/o1/limits", `{"orgLimit":1000}`, _rootCookie)
+		res, _ := send(t, app, http.MethodPut, "/api/v1/orgs/o1/plan", `{"plan":"pro"}`, _rootCookie)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	})
-	t.Run("invalid limit", func(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		body   string
+	}{
+		"plan not found": {creditadminctrl.ErrPlanNotFound, http.StatusNotFound, `{"error":"plan not found"}`},
+		"invalid user":   {creditadminctrl.ErrInvalidUser, http.StatusBadRequest, `{"error":"invalid user"}`},
+		"server error":   {errBoom, http.StatusInternalServerError, `{"error":"failed to assign plan"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, credits, setup := newCreditAdminApp(t)
+			asRoot(setup)
+			credits.EXPECT().AssignPlan(gomock.Any(), gomock.Any()).Return(nil, tc.err)
+			res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/plan", `{"service":"mesher","plan":"nope"}`, _rootCookie)
+			assert.Equal(t, tc.status, res.StatusCode)
+			assert.JSONEq(t, tc.body, body)
+		})
+	}
+}
+
+func TestCreditAdmin_Plans(t *testing.T) {
+	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	pro := entity.Plan{Name: "pro", CreatedAt: at, UpdatedAt: at, Limits: []entity.PlanLimit{{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10}}}
+	proJSON := `{"name":"pro","createdAt":"2026-11-30T12:00:00Z","updatedAt":"2026-11-30T12:00:00Z",
+		"limits":[{"scope":"user","window":"session","unit":"hour","count":5,"credits":10}]}`
+	t.Run("list", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		credits.EXPECT().SetOrgLimits(gomock.Any(), gomock.Any()).Return(nil, creditadminctrl.ErrInvalidLimit)
-		res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/limits", `{"service":"mesher","orgLimit":-1}`, _rootCookie)
+		credits.EXPECT().ListPlans(gomock.Any(), &entity.ListPlansRequest{ServiceName: "mesher"}).
+			Return(&entity.ListPlansResponse{Service: entity.Service{Name: "mesher"}, Plans: []entity.Plan{pro}}, nil)
+		res, body := send(t, app, http.MethodGet, "/api/v1/services/mesher/plans", ``, _rootCookie)
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		assert.JSONEq(t, `{"service":"mesher","plans":[`+proJSON+`]}`, body)
+	})
+	t.Run("list error", func(t *testing.T) {
+		app, credits, setup := newCreditAdminApp(t)
+		asRoot(setup)
+		credits.EXPECT().ListPlans(gomock.Any(), gomock.Any()).Return(nil, creditadminctrl.ErrServiceNotFound)
+		res, _ := send(t, app, http.MethodGet, "/api/v1/services/nope/plans", ``, _rootCookie)
+		assert.Equal(t, http.StatusNotFound, res.StatusCode)
+	})
+	t.Run("save", func(t *testing.T) {
+		app, credits, setup := newCreditAdminApp(t)
+		asRoot(setup)
+		credits.EXPECT().SavePlan(gomock.Any(), &entity.SavePlanRequest{ServiceName: "mesher", Name: "pro", Limits: pro.Limits}).
+			Return(&entity.SavePlanResponse{Service: entity.Service{Name: "mesher"}, Plan: pro}, nil)
+		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/plans/pro",
+			`{"limits":[{"scope":"user","window":"session","unit":"hour","count":5,"credits":10}]}`, _rootCookie)
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		assert.JSONEq(t, `{"service":"mesher",`+proJSON[1:], body)
+	})
+	t.Run("save bad request", func(t *testing.T) {
+		app, _, setup := newCreditAdminApp(t)
+		asRoot(setup)
+		res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/plans/pro", `{}`, _rootCookie)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
-		assert.JSONEq(t, `{"error":"limits must not be negative"}`, body)
 	})
-	t.Run("server error", func(t *testing.T) {
-		app, credits, setup := newCreditAdminApp(t)
-		asRoot(setup)
-		credits.EXPECT().SetOrgLimits(gomock.Any(), gomock.Any()).Return(nil, errBoom)
-		res, body := send(t, app, http.MethodPut, "/api/v1/orgs/o1/limits", `{"service":"mesher"}`, _rootCookie)
-		assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
-		assert.JSONEq(t, `{"error":"failed to update limits"}`, body)
-	})
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+	}{
+		"invalid plan":    {creditadminctrl.ErrInvalidPlan, http.StatusBadRequest},
+		"invalid limit":   {creditadminctrl.ErrInvalidLimit, http.StatusBadRequest},
+		"duplicate limit": {creditadminctrl.ErrDuplicateLimit, http.StatusBadRequest},
+		"server error":    {errBoom, http.StatusInternalServerError},
+	} {
+		t.Run("save "+name, func(t *testing.T) {
+			app, credits, setup := newCreditAdminApp(t)
+			asRoot(setup)
+			credits.EXPECT().SavePlan(gomock.Any(), gomock.Any()).Return(nil, tc.err)
+			res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/plans/pro", `{"limits":[]}`, _rootCookie)
+			assert.Equal(t, tc.status, res.StatusCode)
+		})
+	}
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+	}{
+		"deleted":   {nil, http.StatusNoContent},
+		"in use":    {creditadminctrl.ErrPlanInUse, http.StatusConflict},
+		"not found": {creditadminctrl.ErrPlanNotFound, http.StatusNotFound},
+		"error":     {errBoom, http.StatusInternalServerError},
+	} {
+		t.Run("delete "+name, func(t *testing.T) {
+			app, credits, setup := newCreditAdminApp(t)
+			asRoot(setup)
+			credits.EXPECT().DeletePlan(gomock.Any(), &entity.DeletePlanRequest{ServiceName: "mesher", Name: "pro"}).Return(&entity.DeletePlanResponse{}, tc.err)
+			res, _ := send(t, app, http.MethodDelete, "/api/v1/services/mesher/plans/pro", ``, _rootCookie)
+			assert.Equal(t, tc.status, res.StatusCode)
+		})
+	}
 }
 
 func TestCreditAdmin_CreateGrant(t *testing.T) {
@@ -184,31 +268,30 @@ func TestCreditAdmin_UpdateServiceDefaults(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		five := int64(5)
-		credits.EXPECT().SetServiceDefaults(gomock.Any(), &entity.SetServiceDefaultsRequest{ServiceName: "mesher", OrgLimit: 100, UserLimit: &five}).
-			Return(&entity.SetServiceDefaultsResponse{Service: entity.Service{Name: "mesher", DefaultOrgLimit: 100, DefaultUserLimit: &five}}, nil)
-		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"orgLimit":100,"userLimit":5}`, _rootCookie)
+		credits.EXPECT().SetServiceDefaults(gomock.Any(), &entity.SetServiceDefaultsRequest{ServiceName: "mesher", Plan: "free"}).
+			Return(&entity.SetServiceDefaultsResponse{Service: entity.Service{Name: "mesher"}, Plan: "free"}, nil)
+		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"plan":"free"}`, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.JSONEq(t, `{"name":"mesher","enabled":false,"defaultOrgLimit":100,"defaultUserLimit":5}`, body)
+		assert.JSONEq(t, `{"service":"mesher","defaultPlan":"free"}`, body)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"userLimit":5}`, _rootCookie)
+		res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `nope`, _rootCookie)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	})
-	t.Run("invalid limit", func(t *testing.T) {
+	t.Run("plan not found", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		credits.EXPECT().SetServiceDefaults(gomock.Any(), gomock.Any()).Return(nil, creditadminctrl.ErrInvalidLimit)
-		res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"orgLimit":-1}`, _rootCookie)
-		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+		credits.EXPECT().SetServiceDefaults(gomock.Any(), gomock.Any()).Return(nil, creditadminctrl.ErrPlanNotFound)
+		res, _ := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"plan":"nope"}`, _rootCookie)
+		assert.Equal(t, http.StatusNotFound, res.StatusCode)
 	})
 	t.Run("server error", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
 		credits.EXPECT().SetServiceDefaults(gomock.Any(), gomock.Any()).Return(nil, errBoom)
-		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{"orgLimit":1}`, _rootCookie)
+		res, body := send(t, app, http.MethodPut, "/api/v1/services/mesher/defaults", `{}`, _rootCookie)
 		assert.Equal(t, http.StatusInternalServerError, res.StatusCode)
 		assert.JSONEq(t, `{"error":"failed to update defaults"}`, body)
 	})
@@ -227,7 +310,7 @@ func TestCreditAdmin_ListServices(t *testing.T) {
 		}, nil)
 		res, body := send(t, app, http.MethodGet, "/api/v1/services", ``, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.JSONEq(t, `{"services":[{"name":"mesher","enabled":true,"defaultOrgLimit":0,"defaultUserLimit":null,
+		assert.JSONEq(t, `{"services":[{"name":"mesher","enabled":true,"defaultPlan":null,"plans":[],
 			"createdAt":"2026-11-21T12:00:00Z","apiKeys":[{"id":"`+mapper.FromIDToBase62(1)+`","service":"mesher","prefix":"tpk_abcd",
 			"createdAt":"2026-11-21T12:00:00Z","revokedAt":"2026-11-21T12:00:00Z"}]}]}`, body)
 	})
@@ -245,16 +328,13 @@ func TestCreditAdmin_ListOrgUsage(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
 		asRoot(setup)
-		five := int64(5)
 		credits.EXPECT().ListOrgUsage(gomock.Any(), &entity.ListOrgUsageRequest{ServiceName: "mesher"}).Return(&entity.ListOrgUsageResponse{
 			Service: entity.Service{Name: "mesher"},
-			Orgs: []entity.OrgUsage{
-				{OrgLimit: entity.OrgLimit{OrgID: "o1", MonthlyLimit: 100, UserLimit: &five}, Custom: true, Used: 7},
-			},
+			Orgs:    []entity.OrgUsage{{OrgID: "o1", Plan: "team", Custom: true}},
 		}, nil)
 		res, body := send(t, app, http.MethodGet, "/api/v1/services/mesher/orgs", ``, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.JSONEq(t, `{"service":"mesher","orgs":[{"org":"o1","orgLimit":100,"userLimit":5,"custom":true,"used":7}]}`, body)
+		assert.JSONEq(t, `{"service":"mesher","orgs":[{"org":"o1","plan":"team","custom":true,"windows":[]}]}`, body)
 	})
 	t.Run("not found", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
@@ -279,12 +359,12 @@ func TestCreditAdmin_ListUserUsage(t *testing.T) {
 		asRoot(setup)
 		credits.EXPECT().ListUserUsage(gomock.Any(), &entity.ListUserUsageRequest{ServiceName: "mesher", OrgID: "o1"}).Return(&entity.ListUserUsageResponse{
 			Service:   entity.Service{Name: "mesher"},
-			Users:     []entity.UserUsage{{OrgID: "o1", UserID: "u1", MonthlyAllowance: 10, MonthlyUsed: 3, Grants: 5, Balance: 12}},
+			Users:     []entity.UserUsage{{OrgID: "o1", UserID: "u1", Plan: "pro", Grants: 5}},
 			Truncated: true,
 		}, nil)
 		res, body := send(t, app, http.MethodGet, "/api/v1/services/mesher/users?org=o1", ``, _rootCookie)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
-		assert.JSONEq(t, `{"service":"mesher","truncated":true,"users":[{"org":"o1","user":"u1","monthlyAllowance":10,"monthlyUsed":3,"grants":5,"balance":12}]}`, body)
+		assert.JSONEq(t, `{"service":"mesher","truncated":true,"users":[{"org":"o1","user":"u1","plan":"pro","custom":false,"windows":[],"grants":5}]}`, body)
 	})
 	t.Run("invalid org", func(t *testing.T) {
 		app, credits, setup := newCreditAdminApp(t)
@@ -310,7 +390,9 @@ func TestCreditAdmin_NilRequests(t *testing.T) {
 	app := fiber.New()
 	app.Get("/orgs", h.ListOrgUsage)
 	app.Get("/users", h.ListUserUsage)
-	for _, target := range []string{"/orgs", "/users"} {
+	app.Get("/plans", h.ListPlans)
+	app.Get("/plan", h.DeletePlan)
+	for _, target := range []string{"/orgs", "/users", "/plans", "/plan"} {
 		res, _ := send(t, app, http.MethodGet, target, ``)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode, target)
 	}

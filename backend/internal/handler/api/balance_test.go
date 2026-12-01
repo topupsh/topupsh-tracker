@@ -100,20 +100,20 @@ func TestAuthenticateReader(t *testing.T) {
 func TestBalance_Get(t *testing.T) {
 	month := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	renews := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	ten := int64(10)
+	eleven := int64(11)
 	balance := &entity.GetBalanceResponse{Balance: entity.Balance{
 		Service: entity.Service{ID: 7, Name: "mesher", Enabled: true}, OrgID: "o1", UserID: "u1",
-		Credits: 13, Available: 11,
-		Monthly:  entity.MonthlyCredits{Limit: 10, Used: 3, Remaining: 7},
-		Org:      entity.OrgCredits{Limit: 100, UserLimit: &ten, Used: 95, Remaining: 5},
-		Grants:   []entity.CreditBucket{{ID: 64, Amount: 7, Remaining: 6, CreatedAt: month, ExpiresAt: renews}},
-		RenewsAt: renews,
+		Credits: 6, Available: &eleven, Plan: "pro",
+		Windows: []entity.WindowUsage{{
+			Limit: entity.PlanLimit{Scope: "user", Window: "fixed", Unit: "month", Count: 1, Credits: 10},
+			Used:  5, Remaining: 5, StartedAt: &month, ResetsAt: &renews,
+		}},
+		Grants: []entity.CreditBucket{{ID: 64, Amount: 7, Remaining: 6, CreatedAt: month, ExpiresAt: renews}},
 	}}
-	want := `{"service":"mesher","org":"o1","user":"u1","limited":true,"balance":13,"available":11,
-		"monthly":{"limit":10,"used":3,"remaining":7},
-		"orgUsage":{"limit":100,"userLimit":10,"used":95,"remaining":5},
-		"grants":[{"id":"00000000012","credits":7,"remaining":6,"createdAt":"2026-11-01T00:00:00Z","expiresAt":"2026-12-01T00:00:00Z"}],
-		"renewsAt":"2026-12-01T00:00:00Z"}`
+	want := `{"service":"mesher","org":"o1","user":"u1","limited":true,"balance":6,"available":11,"plan":"pro",
+		"windows":[{"scope":"user","window":"fixed","unit":"month","count":1,"credits":10,"used":5,"remaining":5,
+			"startedAt":"2026-11-01T00:00:00Z","resetsAt":"2026-12-01T00:00:00Z"}],
+		"grants":[{"id":"00000000012","credits":7,"remaining":6,"createdAt":"2026-11-01T00:00:00Z","expiresAt":"2026-12-01T00:00:00Z"}]}`
 
 	for name, tc := range map[string]struct {
 		target  string

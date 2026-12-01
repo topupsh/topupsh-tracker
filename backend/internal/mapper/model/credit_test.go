@@ -16,8 +16,9 @@ import (
 
 func TestServiceMappers(t *testing.T) {
 	now := time.Now()
-	m := model.Service{ID: 1, Name: "mesher", Enabled: true, CreatedAt: now}
-	e := entity.Service{ID: 1, Name: "mesher", Enabled: true, CreatedAt: now}
+	plan := int64(7)
+	m := model.Service{ID: 1, Name: "mesher", Enabled: true, CreatedAt: now, DefaultPlanID: &plan}
+	e := entity.Service{ID: 1, Name: "mesher", Enabled: true, CreatedAt: now, DefaultPlanID: &plan}
 	assert.Equal(t, e, FromServiceModelToServiceEntity(m))
 	assert.Equal(t, m, FromServiceEntityToServiceModel(e))
 }
@@ -30,12 +31,38 @@ func TestServiceAPIKeyMappers(t *testing.T) {
 	assert.Equal(t, m, FromServiceAPIKeyEntityToServiceAPIKeyModel(e))
 }
 
-func TestOrgLimitMappers(t *testing.T) {
-	userLimit := int64(50)
-	m := model.OrgLimit{ID: 3, ServiceID: 1, OrgID: "o", MonthlyLimit: 500, UserLimit: &userLimit}
-	e := entity.OrgLimit{ID: 3, ServiceID: 1, OrgID: "o", MonthlyLimit: 500, UserLimit: &userLimit}
-	assert.Equal(t, e, FromOrgLimitModelToOrgLimitEntity(m))
-	assert.Equal(t, m, FromOrgLimitEntityToOrgLimitModel(e))
+func TestPlanMappers(t *testing.T) {
+	now := time.Now()
+	m := model.Plan{ID: 3, ServiceID: 1, Name: "pro", CreatedAt: now, UpdatedAt: now, Limits: []model.PlanLimit{
+		{LimitScope: model.LimitScopeUser, WindowType: model.WindowTypeSession, PeriodUnit: model.PeriodUnitHour, PeriodCount: 5, Credits: 10},
+		{LimitScope: model.LimitScopeOrg, WindowType: model.WindowTypeFixed, PeriodUnit: model.PeriodUnitWeek, PeriodCount: 1, Credits: 0},
+	}}
+	e := entity.Plan{ID: 3, ServiceID: 1, Name: "pro", CreatedAt: now, UpdatedAt: now, Limits: []entity.PlanLimit{
+		{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10},
+		{Scope: "org", Window: "fixed", Unit: "week", Count: 1, Credits: 0},
+	}}
+	assert.Equal(t, e, FromPlanModelToPlanEntity(m))
+	assert.Equal(t, m, FromPlanEntityToPlanModel(e))
+	assert.Equal(t, []entity.Plan{e}, FromPlanModelsToPlanEntities([]model.Plan{m}))
+	assert.Empty(t, FromPlanModelsToPlanEntities(nil))
+	assert.Equal(t, model.PlanLimit{PeriodCount: 1}, FromPlanLimitEntityToPlanLimitModel(entity.PlanLimit{Scope: "x", Window: "y", Unit: "z", Count: 1}), "unknown kinds are 0")
+
+	for typ, unit := range map[model.PeriodUnit]entity.PeriodUnit{model.PeriodUnitHour: "hour", model.PeriodUnitDay: "day", model.PeriodUnitWeek: "week", model.PeriodUnitMonth: "month"} {
+		assert.Equal(t, unit, FromPlanLimitModelToPlanLimitEntity(model.PlanLimit{PeriodUnit: typ}).Unit)
+		assert.Equal(t, typ, FromPlanLimitEntityToPlanLimitModel(entity.PlanLimit{Unit: unit}).PeriodUnit)
+	}
+}
+
+func TestWindowUsageMappers(t *testing.T) {
+	l := model.PlanLimit{LimitScope: model.LimitScopeUser, WindowType: model.WindowTypeSession, PeriodUnit: model.PeriodUnitHour, PeriodCount: 5, Credits: 10}
+	start := time.Date(2026, 11, 30, 5, 0, 0, 0, time.FixedZone("x", 3600))
+	end := start.Add(5 * time.Hour)
+	startUTC, endUTC := start.UTC(), end.UTC()
+	limit := entity.PlanLimit{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10}
+	assert.Equal(t, entity.WindowUsage{Limit: limit, Used: 4, Remaining: 6, StartedAt: &startUTC, ResetsAt: &endUTC},
+		FromWindowUsageModelToWindowUsageEntity(l, model.WindowUsage{Used: 4, StartedAt: start, ResetsAt: end}))
+	assert.Equal(t, entity.WindowUsage{Limit: limit, Remaining: 10}, FromWindowUsageModelToWindowUsageEntity(l, model.WindowUsage{}), "a session that has not started")
+	assert.Equal(t, int64(0), FromWindowUsageModelToWindowUsageEntity(l, model.WindowUsage{Used: 12}).Remaining, "never below 0")
 }
 
 func TestCreditBucketMappers(t *testing.T) {
@@ -50,15 +77,17 @@ func TestCreditBucketMappers(t *testing.T) {
 func TestChargeMappers(t *testing.T) {
 	now := time.Now()
 	r, x := "r", "x"
-	spend := model.LedgerEntry{ID: 5, ServiceID: 1, RequestID: &x, OrgID: "o", UserID: "u", EntryType: model.EntryTypeSpend, Amount: -2, BalanceAfter: 3, OrgRemaining: 4, Operation: "tool", CreatedAt: now}
-	assert.Equal(t, entity.Charge{ID: 5, ServiceID: 1, RequestID: "x", OrgID: "o", UserID: "u", Credits: 2, Operation: "tool", Balance: 3, OrgRemaining: 4, CreatedAt: now},
+	four, six := int64(4), int64(6)
+	spend := model.LedgerEntry{ID: 5, ServiceID: 1, RequestID: &x, OrgID: "o", UserID: "u", EntryType: model.EntryTypeSpend, Amount: -2, BalanceAfter: 3, AvailableAfter: &four, Operation: "tool", CreatedAt: now}
+	assert.Equal(t, entity.Charge{ID: 5, ServiceID: 1, RequestID: "x", OrgID: "o", UserID: "u", Credits: 2, Operation: "tool", Balance: 3, Available: &four, CreatedAt: now},
 		FromLedgerEntryModelToChargeEntity(spend))
 	refusal := model.LedgerEntry{ID: 6, ServiceID: 1, RequestID: &x, EntryType: model.EntryTypeRefusal, RefusalReason: model.RefusalReasonUserLimit, BalanceAfter: 1}
 	assert.Equal(t, entity.Charge{ID: 6, ServiceID: 1, RequestID: "x", Refusal: entity.RefusalUserLimit, Balance: 1}, FromLedgerEntryModelToChargeEntity(refusal))
 	assert.Equal(t, entity.RefusalOrgLimit, FromLedgerEntryModelToChargeEntity(model.LedgerEntry{RefusalReason: model.RefusalReasonOrgLimit}).Refusal)
+	assert.Equal(t, entity.RefusalNoPlan, FromLedgerEntryModelToChargeEntity(model.LedgerEntry{RefusalReason: model.RefusalReasonNoPlan}).Refusal)
 
-	refund := model.LedgerEntry{ID: 7, ServiceID: 1, RequestID: &r, RefundOf: &spend.ID, OrgID: "o", UserID: "u", EntryType: model.EntryTypeRefund, Amount: 2, BalanceAfter: 5, OrgRemaining: 6, Operation: "tool", CreatedAt: now}
-	assert.Equal(t, entity.Refund{ID: 7, ServiceID: 1, RequestID: "r", ChargeRequestID: "x", OrgID: "o", UserID: "u", Credits: 2, Operation: "tool", Balance: 5, OrgRemaining: 6, CreatedAt: now},
+	refund := model.LedgerEntry{ID: 7, ServiceID: 1, RequestID: &r, RefundOf: &spend.ID, OrgID: "o", UserID: "u", EntryType: model.EntryTypeRefund, Amount: 2, BalanceAfter: 5, AvailableAfter: &six, Operation: "tool", CreatedAt: now}
+	assert.Equal(t, entity.Refund{ID: 7, ServiceID: 1, RequestID: "r", ChargeRequestID: "x", OrgID: "o", UserID: "u", Credits: 2, Operation: "tool", Balance: 5, Available: &six, CreatedAt: now},
 		FromLedgerEntryModelToRefundEntity(refund, "x"))
 }
 

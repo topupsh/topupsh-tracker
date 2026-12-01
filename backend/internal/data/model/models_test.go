@@ -25,13 +25,16 @@ func newDB(t *testing.T) *gorm.DB {
 
 func TestModels_Migrate(t *testing.T) {
 	db := newDB(t)
-	for _, table := range []string{"users", "services", "service_api_keys", "external_id_mappings", "operation_mappings", "org_limits", "credit_buckets", "charge_spends", "ledger_entries"} {
+	for _, table := range []string{"users", "services", "service_api_keys", "external_id_mappings", "operation_mappings", "plans", "plan_limits", "plan_assignments", "window_usages", "window_spends", "credit_buckets", "charge_spends", "ledger_entries"} {
 		assert.True(t, db.Migrator().HasTable(table), table)
 	}
 	for index, table := range map[string]string{
 		"idx_ledger_entries_service_request":       "ledger_entries",
 		"idx_ledger_entries_refund_of":             "ledger_entries",
-		"idx_org_limits_service_org":               "org_limits",
+		"idx_plans_service_name":                   "plans",
+		"idx_plan_limits_window":                   "plan_limits",
+		"idx_plan_assignments_subject":             "plan_assignments",
+		"idx_window_usages_window":                 "window_usages",
 		"idx_external_id_mappings_subject":         "external_id_mappings",
 		"idx_external_id_mappings_service_mapping": "external_id_mappings",
 		"idx_operation_mappings_service_mapping":   "operation_mappings",
@@ -58,20 +61,43 @@ func TestServiceAPIKey_HashIsUnique(t *testing.T) {
 	assert.Error(t, db.Create(&ServiceAPIKey{ID: 2, ServiceID: 1, Prefix: "tpk_a", KeyHash: "h"}).Error)
 }
 
-func TestOrgLimit_Defaults(t *testing.T) {
+func TestPlan_NameUniquePerService(t *testing.T) {
 	db := newDB(t)
-	require.NoError(t, db.Create(&OrgLimit{ID: 1, ServiceID: 1, OrgID: "o"}).Error)
-	var got OrgLimit
-	require.NoError(t, db.First(&got, 1).Error)
-	assert.Equal(t, int64(0), got.MonthlyLimit)
-	assert.Nil(t, got.UserLimit, "null user limit is uncapped")
-	assert.Error(t, db.Create(&OrgLimit{ID: 2, ServiceID: 1, OrgID: "o", MonthlyLimit: 5}).Error, "one row per service and org")
-	assert.NoError(t, db.Create(&OrgLimit{ID: 3, ServiceID: 2, OrgID: "o", MonthlyLimit: 5}).Error)
+	require.NoError(t, db.Create(&Plan{ID: 1, ServiceID: 1, Name: "pro"}).Error)
+	assert.Error(t, db.Create(&Plan{ID: 2, ServiceID: 1, Name: "pro"}).Error)
+	assert.NoError(t, db.Create(&Plan{ID: 3, ServiceID: 2, Name: "pro"}).Error)
+}
+
+func TestPlanLimit_OnePerWindow(t *testing.T) {
+	db := newDB(t)
+	l := PlanLimit{ID: 1, PlanID: 1, LimitScope: LimitScopeUser, WindowType: WindowTypeSession, PeriodUnit: PeriodUnitHour, PeriodCount: 5, Credits: 10}
+	require.NoError(t, db.Create(&l).Error)
+	l.ID = 2
+	assert.Error(t, db.Create(&l).Error, "one limit per plan, scope and window")
+	l.ID, l.LimitScope = 3, LimitScopeOrg
+	assert.NoError(t, db.Create(&l).Error)
+}
+
+func TestPlanAssignment_OnePerSubject(t *testing.T) {
+	db := newDB(t)
+	require.NoError(t, db.Create(&PlanAssignment{ID: 1, ServiceID: 1, OrgMappingID: 2, PlanID: 3}).Error)
+	assert.Error(t, db.Create(&PlanAssignment{ID: 2, ServiceID: 1, OrgMappingID: 2, PlanID: 4}).Error)
+	assert.NoError(t, db.Create(&PlanAssignment{ID: 3, ServiceID: 1, OrgMappingID: 2, UserMappingID: 5, PlanID: 4}).Error)
+}
+
+func TestWindowUsage(t *testing.T) {
+	db := newDB(t)
+	at := time.Date(2026, 11, 30, 5, 0, 0, 0, time.UTC)
+	w := WindowUsage{ID: 1, ServiceID: 1, OrgMappingID: 2, UserMappingID: 3, WindowType: WindowTypeSession, PeriodUnit: PeriodUnitHour, PeriodCount: 5, StartedAt: at, ResetsAt: at.Add(5 * time.Hour), Used: 1}
+	require.NoError(t, db.Create(&w).Error)
+	w.ID = 2
+	assert.Error(t, db.Create(&w).Error, "one row per subject, window and start")
+	assert.Error(t, db.Model(&WindowUsage{ID: 1}).Update("used", -1).Error, "used is never negative")
 }
 
 func TestCreditBucket_RemainingNeverNegative(t *testing.T) {
 	db := newDB(t)
-	b := CreditBucket{ID: 1, ServiceID: 1, OrgID: "o", UserID: "u", BucketType: BucketTypeMonthly, Amount: 10, Remaining: 10, ExpiresAt: time.Now()}
+	b := CreditBucket{ID: 1, ServiceID: 1, OrgID: "o", UserID: "u", BucketType: BucketTypeGrant, Amount: 10, Remaining: 10, ExpiresAt: time.Now()}
 	require.NoError(t, db.Create(&b).Error)
 	assert.Error(t, db.Model(&b).Update("remaining", -1).Error)
 }

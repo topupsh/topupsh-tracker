@@ -17,9 +17,9 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/service/idgen"
 )
 
-// Spec is the job's cron schedule, in UTC: every hour on the hour. Buckets
-// expire at 00:00 UTC (monthly ones on the 1st, grants a month after they
-// were given), and the other runs catch up after downtime.
+// Spec is the job's cron schedule, in UTC: every hour on the hour. Grants
+// expire at 00:00 UTC a month after they were given, and the other runs
+// catch up after downtime.
 const Spec = "0 * * * *"
 
 type (

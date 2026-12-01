@@ -13,26 +13,48 @@ export const SECONDARY =
 export const CARD = 'bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl'
 export const HEADING = 'text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-zinc-500'
 
-// parseLimit reads a limit input: blank is null (uncapped), a whole number
-// of 0 or more is that number, anything else is undefined (invalid).
-export function parseLimit(text) {
-  const s = String(text ?? '').trim()
-  if (s === '') return null
-  return /^\d+$/.test(s) ? Number(s) : undefined
-}
+// The choices of a plan limit, in the API's words.
+export const SCOPES = ['user', 'org']
+export const WINDOWS = ['fixed', 'session']
+export const UNITS = ['hour', 'day', 'week', 'month']
 
-// limitText is a limit as an input value: null (uncapped) is blank.
-export function limitText(limit) {
-  return limit === null || limit === undefined ? '' : String(limit)
+// MAX_LIMITS is how many limits a plan may have.
+export const MAX_LIMITS = 16
+
+// parseCount reads a whole number input of 0 or more; anything else,
+// blank included, is undefined.
+export function parseCount(text) {
+  const s = String(text ?? '').trim()
+  return /^\d+$/.test(s) ? Number(s) : undefined
 }
 
 export function formatCredits(n) {
   return Number(n).toLocaleString('en-US')
 }
 
-// formatLimit shows a user limit, null meaning uncapped.
-export function formatLimit(limit) {
-  return limit === null || limit === undefined ? 'Uncapped' : formatCredits(limit)
+const EVERY_ONE = { hour: 'Hourly', day: 'Daily', week: 'Weekly', month: 'Monthly' }
+
+// periodText is a window's length: "1 week", "5 hours".
+export function periodText({ unit, count }) {
+  return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
+// windowLabel names a limit's window: "Weekly" or "Every 5 hours" for a
+// fixed window, "5-hour session" for a session window.
+export function windowLabel(limit) {
+  if (limit.window === 'session') return `${limit.count}-${limit.unit} session`
+  return limit.count === 1 ? EVERY_ONE[limit.unit] : `Every ${periodText(limit)}`
+}
+
+// limitLabel is a limit in a line: "User · 5-hour session · 200".
+export function limitLabel(limit) {
+  return `${limit.scope === 'org' ? 'Org' : 'User'} · ${windowLabel(limit)} · ${formatCredits(limit.credits)}`
+}
+
+// usedPercent is how full a window is, for its bar; a 0 credit window is
+// always full.
+export function usedPercent(w) {
+  return w.credits > 0 ? Math.min(100, Math.round((w.used / w.credits) * 100)) : 100
 }
 
 export function formatDateTime(iso) {

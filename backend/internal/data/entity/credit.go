@@ -6,11 +6,6 @@ package entity
 
 import "time"
 
-// DefaultOrgMonthlyLimit is a new service's default org limit, the monthly
-// org limit of orgs the admin set none for: nothing can be spent until an
-// admin sets a limit.
-const DefaultOrgMonthlyLimit int64 = 0
-
 // Bucket kinds.
 const (
 	BucketKindMonthly BucketKind = "monthly"
@@ -40,6 +35,27 @@ const (
 const (
 	RefusalOrgLimit  Refusal = "org_limit"
 	RefusalUserLimit Refusal = "user_limit"
+	RefusalNoPlan    Refusal = "no_plan"
+)
+
+// Limit scopes.
+const (
+	LimitScopeOrg  LimitScope = "org"
+	LimitScopeUser LimitScope = "user"
+)
+
+// Window types.
+const (
+	WindowFixed   WindowType = "fixed"
+	WindowSession WindowType = "session"
+)
+
+// Period units.
+const (
+	PeriodHour  PeriodUnit = "hour"
+	PeriodDay   PeriodUnit = "day"
+	PeriodWeek  PeriodUnit = "week"
+	PeriodMonth PeriodUnit = "month"
 )
 
 type (
@@ -55,18 +71,60 @@ type (
 	// Refusal says which limit refused a charge; empty means charged.
 	Refusal string
 
+	// LimitScope says who a plan limit caps: the whole org or each user.
+	LimitScope string
+
+	// WindowType says when a limit's window starts: on calendar
+	// boundaries (fixed) or at the first charge after the last one ended
+	// (session).
+	WindowType string
+
+	// PeriodUnit is the unit of a window's length.
+	PeriodUnit string
+
 	// Service is a product that charges credits, e.g. mesher or tmphost.
 	Service struct {
 		ID        int64
 		Name      string
 		Enabled   bool
 		CreatedAt time.Time
-		// DefaultOrgLimit is the monthly org limit of orgs the admin set
-		// no limits for.
-		DefaultOrgLimit int64
-		// DefaultUserLimit is the user limit of those orgs; nil means
-		// uncapped.
-		DefaultUserLimit *int64
+		// DefaultPlanID is the plan of orgs the admin put on none; nil
+		// means none.
+		DefaultPlanID *int64
+	}
+
+	// Plan is a named set of limits of a service, e.g. pro or max.
+	Plan struct {
+		ID        int64
+		ServiceID int64
+		Name      string
+		// Limits are the plan's limits, org limits first; a plan without
+		// any is unlimited.
+		Limits    []PlanLimit
+		CreatedAt time.Time
+		UpdatedAt time.Time
+	}
+
+	// PlanLimit caps the credits an org, or each user, may spend from its
+	// plan in a window of Count Units.
+	PlanLimit struct {
+		Scope   LimitScope
+		Window  WindowType
+		Unit    PeriodUnit
+		Count   int32
+		Credits int64
+	}
+
+	// WindowUsage is a limit and what was used of it in its window open
+	// now.
+	WindowUsage struct {
+		Limit     PlanLimit
+		Used      int64
+		Remaining int64
+		// StartedAt and ResetsAt are nil for a session window that has
+		// not started.
+		StartedAt *time.Time
+		ResetsAt  *time.Time
 	}
 
 	// ServiceAPIKey is a service's API key; only its hash is kept.
@@ -77,16 +135,6 @@ type (
 		KeyHash   string
 		CreatedAt time.Time
 		RevokedAt *time.Time
-	}
-
-	// OrgLimit holds a service's monthly limits for one org.
-	OrgLimit struct {
-		ID           int64
-		ServiceID    int64
-		OrgID        string
-		MonthlyLimit int64
-		// UserLimit is nil when users are uncapped.
-		UserLimit *int64
 	}
 
 	// CreditBucket is a lot of credits a user can spend, oldest first.
@@ -113,11 +161,12 @@ type (
 		Credits   int64
 		Operation string
 		Refusal   Refusal
-		// Balance is the user's unexpired credits after the charge.
+		// Balance is the user's unexpired grant credits after the charge.
 		Balance int64
-		// OrgRemaining is what was left of the org limit after the charge.
-		OrgRemaining int64
-		CreatedAt    time.Time
+		// Available is what the user could spend after the charge; nil
+		// while the plan has no limit.
+		Available *int64
+		CreatedAt time.Time
 	}
 
 	// Refund gives a charge's credits back.
@@ -133,11 +182,12 @@ type (
 		// not.
 		Credits   int64
 		Operation string
-		// Balance is the user's unexpired credits after the refund.
+		// Balance is the user's unexpired grant credits after the refund.
 		Balance int64
-		// OrgRemaining is what was left of the org limit after the refund.
-		OrgRemaining int64
-		CreatedAt    time.Time
+		// Available is what the user could spend after the refund; nil
+		// while the plan has no limit.
+		Available *int64
+		CreatedAt time.Time
 	}
 
 	// LedgerEntry is one change to a user's balance.

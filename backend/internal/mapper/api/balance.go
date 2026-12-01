@@ -53,10 +53,9 @@ func FromGetBalanceResponseEntityToHTTPResponse(rs *entity.GetBalanceResponse) [
 		Limited:   b.Service.Enabled,
 		Balance:   b.Credits,
 		Available: b.Available,
-		Monthly:   view.MonthlyCredits{Limit: b.Monthly.Limit, Used: b.Monthly.Used, Remaining: b.Monthly.Remaining},
-		OrgUsage:  view.OrgUsage{Limit: b.Org.Limit, UserLimit: b.Org.UserLimit, Used: b.Org.Used, Remaining: b.Org.Remaining},
+		Plan:      optional(b.Plan),
+		Windows:   FromWindowUsageEntitiesToWindowUsageViews(b.Windows),
 		Grants:    grants,
-		RenewsAt:  b.RenewsAt.UTC().Format(time.RFC3339),
 	})
 }
 

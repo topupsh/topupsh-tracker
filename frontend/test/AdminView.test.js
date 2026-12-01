@@ -14,6 +14,7 @@ vi.mock('../src/api', () => ({
   setupLogout: vi.fn(),
   listServices: vi.fn(),
   listOrgUsage: vi.fn(),
+  listPlans: vi.fn(),
   listUserUsage: vi.fn(),
   listLedger: vi.fn(),
 }))
@@ -25,6 +26,7 @@ import {
   listAdminUsers,
   listLedger,
   listOrgUsage,
+  listPlans,
   listServices,
   listUserUsage,
   setupLogin,
@@ -61,6 +63,7 @@ describe('AdminView', () => {
     fetchAdminUser.mockResolvedValue(USER)
     listServices.mockResolvedValue([])
     listOrgUsage.mockResolvedValue([])
+    listPlans.mockResolvedValue([])
     listUserUsage.mockResolvedValue({ users: [], truncated: false })
     listLedger.mockResolvedValue({ entries: [] })
     useToasts().toasts.value = []
@@ -180,13 +183,13 @@ describe('AdminView', () => {
     await flushPromises()
     expect(wrapper.find('[data-test="credit-services"]').exists()).toBe(true)
 
-    await wrapper.find('[data-test="admin-tab-limits"]').trigger('click')
+    await wrapper.find('[data-test="admin-tab-orgs"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test="service-picker-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="credit-orgs"]').exists()).toBe(false)
 
     // A service created under Services shows up when the picker comes back.
-    const service = (name) => ({ name, enabled: false, defaultOrgLimit: 0, defaultUserLimit: null, createdAt: '2026-11-21T00:00:00Z', apiKeys: [] })
+    const service = (name) => ({ name, enabled: false, defaultPlan: null, plans: [], createdAt: '2026-11-21T00:00:00Z', apiKeys: [] })
     listServices.mockResolvedValue([service('mesher'), service('tmphost')])
     await wrapper.find('[data-test="admin-tab-services"]').trigger('click')
     await flushPromises()
@@ -197,10 +200,15 @@ describe('AdminView', () => {
     await flushPromises()
     expect(listUserUsage).toHaveBeenLastCalledWith('tmphost', '')
 
-    await wrapper.find('[data-test="admin-tab-limits"]').trigger('click')
+    await wrapper.find('[data-test="admin-tab-orgs"]').trigger('click')
     await flushPromises()
     expect(listOrgUsage).toHaveBeenLastCalledWith('tmphost')
     expect(wrapper.find('[data-test="credit-orgs"]').exists()).toBe(true)
+
+    await wrapper.find('[data-test="admin-tab-plans"]').trigger('click')
+    await flushPromises()
+    expect(listPlans).toHaveBeenLastCalledWith('tmphost')
+    expect(wrapper.find('[data-test="credit-plans"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="admin-tab-ledger"]').trigger('click')
     await flushPromises()

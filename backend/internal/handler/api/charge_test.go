@@ -63,26 +63,28 @@ func TestCharge_RequireServiceKey(t *testing.T) {
 }
 
 func TestCharge_Create(t *testing.T) {
+	ninety := int64(90)
+	renews := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	body := `{"requestId":"r1","org":"o1","user":"u1","credits":2,"operation":"tool"}`
 	t.Run("charged", func(t *testing.T) {
 		app, charges := newChargeApp(t)
 		charges.EXPECT().CreateCharge(gomock.Any(), &entity.CreateChargeRequest{
 			ServiceID: 7, RequestID: "r1", OrgID: "o1", UserID: "u1", Credits: 2, Operation: "tool",
-		}).Return(&entity.CreateChargeResponse{Limited: true, Charge: entity.Charge{RequestID: "r1", Balance: 8, OrgRemaining: 90}}, nil)
+		}).Return(&entity.CreateChargeResponse{Limited: true, Charge: entity.Charge{RequestID: "r1", Balance: 8, Available: &ninety}}, nil)
 		res, got := sendAsService(t, app, "/api/v1/charges", "tpk_x", body)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 		assert.Equal(t, fiber.MIMEApplicationJSON, res.Header.Get(fiber.HeaderContentType))
-		assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8,"orgRemaining":90}`, got)
+		assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8,"available":90}`, got)
 	})
 	t.Run("refused", func(t *testing.T) {
 		app, charges := newChargeApp(t)
 		charges.EXPECT().CreateCharge(gomock.Any(), gomock.Any()).Return(&entity.CreateChargeResponse{
-			Limited: true, RenewsAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
-			Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalUserLimit, Balance: 1, OrgRemaining: 90},
+			Limited: true, RenewsAt: &renews,
+			Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalUserLimit, Balance: 1, Available: &ninety},
 		}, nil)
 		res, got := sendAsService(t, app, "/api/v1/charges", "tpk_x", body)
 		assert.Equal(t, http.StatusPaymentRequired, res.StatusCode)
-		assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z","balance":1,"orgRemaining":90}`, got)
+		assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z","balance":1,"available":90}`, got)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _ := newChargeApp(t)

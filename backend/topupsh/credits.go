@@ -15,8 +15,12 @@ import (
 
 // Refusal reasons of a charge.
 const (
-	ReasonOrgLimit  = "org_limit"
+	// ReasonOrgLimit: a window of the org's plan is full.
+	ReasonOrgLimit = "org_limit"
+	// ReasonUserLimit: a window of the user's plan is full.
 	ReasonUserLimit = "user_limit"
+	// ReasonNoPlan: the user is on no plan, so only grants can pay.
+	ReasonNoPlan = "no_plan"
 )
 
 type (
@@ -41,15 +45,17 @@ type (
 		// Limited is false while the service's credit limiting is off:
 		// the charge is allowed and nothing is recorded.
 		Limited bool `json:"limited"`
-		// Reason is why the charge was refused: ReasonOrgLimit or
-		// ReasonUserLimit.
+		// Reason is why the charge was refused: ReasonOrgLimit,
+		// ReasonUserLimit or ReasonNoPlan.
 		Reason string `json:"reason,omitempty"`
-		// RenewsAt is when a refused charge's limits renew.
+		// RenewsAt is when the window that refused the charge resets; zero
+		// when no window refused it.
 		RenewsAt time.Time `json:"renewsAt"`
-		// Balance is the user's unexpired credits after the charge.
+		// Balance is the user's unexpired grant credits after the charge.
 		Balance *int64 `json:"balance,omitempty"`
-		// OrgRemaining is what is left of the org limit this month.
-		OrgRemaining *int64 `json:"orgRemaining,omitempty"`
+		// Available is what the user can still spend; nil while their plan
+		// has no limit.
+		Available *int64 `json:"available,omitempty"`
 	}
 
 	// Refund is a refunded charge.
@@ -64,6 +70,9 @@ type (
 		Credits    int64     `json:"credits"`
 		RefundedAt time.Time `json:"refundedAt"`
 		Balance    *int64    `json:"balance,omitempty"`
+		// Available is what the user can spend after the refund; nil while
+		// their plan has no limit.
+		Available *int64 `json:"available,omitempty"`
 	}
 
 	// Balance is one user's credits in the service.
@@ -73,32 +82,41 @@ type (
 		User    string `json:"user"`
 		// Limited is false while the service's credit limiting is off.
 		Limited bool `json:"limited"`
-		// Balance is the user's unexpired credits, as the ledger counts
-		// them.
+		// Balance is the user's unexpired grant credits, as the ledger
+		// counts them.
 		Balance int64 `json:"balance"`
-		// Available is what a charge can spend now.
-		Available int64          `json:"available"`
-		Monthly   MonthlyCredits `json:"monthly"`
-		OrgUsage  OrgUsage       `json:"orgUsage"`
-		Grants    []Grant        `json:"grants"`
-		// RenewsAt is when the monthly limits renew.
-		RenewsAt time.Time `json:"renewsAt"`
+		// Available is what a charge can spend now: the least room any
+		// window has left, plus the grants. Nil while the plan has no
+		// limit.
+		Available *int64 `json:"available"`
+		// Plan is the user's plan; empty when they are on none.
+		Plan string `json:"plan"`
+		// Windows are the plan's limits that apply to the user, org
+		// limits first.
+		Windows []Window `json:"windows"`
+		Grants  []Grant  `json:"grants"`
 	}
 
-	// MonthlyCredits is a user's monthly allowance this month.
-	MonthlyCredits struct {
-		Limit     int64 `json:"limit"`
-		Used      int64 `json:"used"`
-		Remaining int64 `json:"remaining"`
-	}
-
-	// OrgUsage is an org's monthly limits and usage this month.
-	OrgUsage struct {
-		Limit int64 `json:"limit"`
-		// UserLimit is nil while users are uncapped.
-		UserLimit *int64 `json:"userLimit"`
+	// Window is a limit of a plan and what is used of it in the window
+	// open now.
+	Window struct {
+		// Scope is "org" for a limit on the whole org, "user" for one on
+		// each user.
+		Scope string `json:"scope"`
+		// Window is "fixed" for one on UTC calendar boundaries, "session"
+		// for one that starts at the first charge after the last reset.
+		Window string `json:"window"`
+		// Unit is "hour", "day", "week" or "month"; the window lasts Count
+		// of them.
+		Unit      string `json:"unit"`
+		Count     int32  `json:"count"`
+		Credits   int64  `json:"credits"`
 		Used      int64  `json:"used"`
 		Remaining int64  `json:"remaining"`
+		// StartedAt and ResetsAt are nil for a session window that has not
+		// started.
+		StartedAt *time.Time `json:"startedAt"`
+		ResetsAt  *time.Time `json:"resetsAt"`
 	}
 
 	// Grant is an unexpired grant of extra credits.

@@ -292,11 +292,11 @@ paths:
     put:
       tags: [Credits]
       operationId: setServiceDefaults
-      summary: Set a service's default limits
+      summary: Set a service's default plan
       description: |
-        The default limits apply to every org of the service the admin
-        set no limits for. A new service's default org limit is 0 and its
-        users are uncapped.
+        The default plan applies to every org of the service that is on
+        no plan of its own, and to its users. A new service has no
+        default plan, so its orgs can spend only their grants.
       security:
         - root: []
       parameters:
@@ -307,30 +307,151 @@ paths:
           application/json:
             schema:
               type: object
-              required: [orgLimit]
               properties:
-                orgLimit:
-                  type: integer
-                  format: int64
-                  minimum: 0
-                userLimit:
-                  type: [integer, "null"]
-                  format: int64
-                  minimum: 0
-                  description: Omitted or null for uncapped users.
+                plan:
+                  type: [string, "null"]
+                  description: The name of one of the service's plans; omitted or null for none.
       responses:
         "200":
-          description: The service after the change.
+          description: The service's default plan.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreditService"
+                type: object
+                required: [service, defaultPlan]
+                properties:
+                  service:
+                    type: string
+                  defaultPlan:
+                    type: [string, "null"]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The service or the plan does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/v1/services/{service}/plans:
+    get:
+      tags: [Credits]
+      operationId: listPlans
+      summary: List a service's plans
+      description: The service's plans, ordered by name, with their limits.
+      security:
+        - root: []
+      parameters:
+        - $ref: "#/components/parameters/Service"
+      responses:
+        "200":
+          description: The plans.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service, plans]
+                properties:
+                  service:
+                    type: string
+                  plans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Plan"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/v1/services/{service}/plans/{plan}:
+    put:
+      tags: [Credits]
+      operationId: savePlan
+      summary: Create or update a plan
+      description: |
+        Creates the plan, or replaces the limits of the existing one. A
+        charge must fit every limit that applies to the user: the org
+        limits of the org's plan and the user limits of the user's plan.
+        A plan without limits is unlimited. Usage is kept per window, not
+        per plan, so changing a plan or moving an org to another one
+        keeps what was spent in the windows open now.
+      security:
+        - root: []
+      parameters:
+        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Plan"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [limits]
+              properties:
+                limits:
+                  type: array
+                  maxItems: 16
+                  description: At most one limit per scope, window, unit and count.
+                  items:
+                    $ref: "#/components/schemas/PlanLimit"
+            example:
+              limits:
+                - {scope: user, window: session, unit: hour, count: 5, credits: 200}
+                - {scope: user, window: fixed, unit: week, count: 1, credits: 2000}
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    required: [service]
+                    properties:
+                      service:
+                        type: string
+                  - $ref: "#/components/schemas/Plan"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      tags: [Credits]
+      operationId: deletePlan
+      summary: Delete a plan
+      description: A plan that is the service's default or that an org or user is on can't be deleted.
+      security:
+        - root: []
+      parameters:
+        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Plan"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The service or the plan does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The plan is in use.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -340,8 +461,8 @@ paths:
       operationId: listOrgUsage
       summary: List a service's orgs and their usage
       description: |
-        The orgs with limits of their own or monthly credits spent this
-        UTC month, ordered by org, with the limits that apply to them.
+        The orgs on a plan of their own or with an org window open now,
+        ordered by org, with their plan and its org windows.
       security:
         - root: []
       parameters:
@@ -374,8 +495,9 @@ paths:
       operationId: listUserUsage
       summary: List a service's users and their usage
       description: |
-        Up to 500 users with unexpired credits, ordered by org and user,
-        with what they spent this UTC month.
+        Up to 500 users on a plan of their own, with a user window open
+        now or with unexpired grants, ordered by org and user, with their
+        plan, its user windows and their grants.
       security:
         - root: []
       parameters:
@@ -402,7 +524,7 @@ paths:
                       $ref: "#/components/schemas/UserUsage"
                   truncated:
                     type: boolean
-                    description: True when more users have credits than are listed.
+                    description: True when more users match than are listed.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -412,24 +534,64 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/orgs/{org}/limits:
+  /api/v1/orgs/{org}/plan:
     put:
       tags: [Credits]
-      operationId: setOrgLimits
-      summary: Set an org's monthly limits for a service
+      operationId: setOrgPlan
+      summary: Put an org on a plan
       description: |
-        Replaces the org's limits for the service. `orgLimit` is the
-        credits the whole org may use in a month; omitted or null, it is
-        the service's default org limit (0 until an admin changes it).
-        `userLimit` is the credits each user of the org may use in a
-        month; omitted or null, users are uncapped.
+        Puts the org on one of the service's plans. Its org limits apply
+        to the whole org and its user limits to each user who has no plan
+        of their own. A null plan takes the org off its plan, back to the
+        service's default.
       security:
         - root: []
       parameters:
-        - name: org
+        - $ref: "#/components/parameters/Org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignPlanRequest"
+      responses:
+        "200":
+          description: The org's plan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanAssignment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The service or the plan does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/v1/orgs/{org}/users/{user}/plan:
+    put:
+      tags: [Credits]
+      operationId: setUserPlan
+      summary: Put one user on a plan
+      description: |
+        Puts one user of the org on a plan of their own: its user limits
+        apply to them instead of those of the org's plan. The org limits
+        still come from the org's plan. A null plan takes the user off
+        their plan, back to the org's.
+      security:
+        - root: []
+      parameters:
+        - $ref: "#/components/parameters/Org"
+        - name: user
           in: path
           required: true
-          description: The service's own org ID, 1 to 64 characters.
+          description: The service's own user ID, 1 to 64 characters.
           schema:
             type: string
             maxLength: 64
@@ -438,33 +600,24 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [service]
-              properties:
-                service:
-                  type: string
-                  example: mesher
-                orgLimit:
-                  type: [integer, "null"]
-                  format: int64
-                  minimum: 0
-                userLimit:
-                  type: [integer, "null"]
-                  format: int64
-                  minimum: 0
+              $ref: "#/components/schemas/AssignPlanRequest"
       responses:
         "200":
-          description: The org's limits.
+          description: The user's plan.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrgLimits"
+                $ref: "#/components/schemas/PlanAssignment"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: The service or the plan does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -474,8 +627,8 @@ paths:
       operationId: createGrant
       summary: Grant a user extra credits
       description: |
-        Adds a bucket of credits the user can spend, on top of the monthly
-        limits, and records it in the ledger. It expires one month later,
+        Adds a bucket of credits the user can spend on top of their plan,
+        outside its windows, and records it in the ledger. It expires one month later,
         at the next 00:00 UTC (a day the next month lacks becomes its last
         day), when what is left of it is taken away.
       security:
@@ -534,10 +687,12 @@ paths:
       summary: Charge a user's credits
       description: |
         Spends a user's credits for one operation, in one transaction. The
-        org limit is checked first, then the user's credits; credits are
-        spent oldest bucket first. Grant credits don't count against the
-        org limit, so a grant still works once the org limit is used up.
-        A refused charge spends nothing. The request ID makes a retry
+        plan pays first, as far as every window that applies to the user
+        has room: the org windows of the org's plan and the user windows
+        of the user's plan. The rest comes from the user's grants, oldest
+        first; grants don't count against any window, so a grant still
+        works once a window is full. A user on no plan can spend only
+        grants. A refused charge spends nothing. The request ID makes a retry
         safe, because a retry returns the original outcome, refused or
         not. While the service's credit limiting is off, every charge
         succeeds with `limited` false and nothing is spent or recorded.
@@ -577,7 +732,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Charge"
         "402":
-          description: Refused by the org limit or the user limit.
+          description: Refused by a window of the plan, or the user is on no plan, and the grants don't cover the rest.
           content:
             application/json:
               schema:
@@ -605,7 +760,8 @@ paths:
         from, once, and records it in the ledger under the refund's own
         `requestId`; a retry, or another refund of the same charge, returns
         the same refund. Credits whose bucket has expired since are not
-        returned. While the service's credit limiting is off, refunding an
+        returned, nor are plan credits whose windows have all reset since.
+        While the service's credit limiting is off, refunding an
         unknown charge succeeds with `limited` false.
       security:
         - serviceKey: []
@@ -695,9 +851,9 @@ paths:
       operationId: getBalance
       summary: Read one user's balance
       description: |
-        Returns one user's credits in one service: the monthly allowance,
-        the org's usage, the unexpired grants and what a charge can spend
-        now. Reading changes nothing.
+        Returns one user's credits in one service: their plan, the windows
+        that apply to them and what is used of each, the unexpired grants
+        and what a charge can spend now. Reading changes nothing.
 
         - With a service key, the service reads its own users; `org` and
           `user` are required, and `service`, if given, must be its own.
@@ -931,6 +1087,24 @@ components:
         type: string
         pattern: "^[a-z0-9][a-z0-9-]{0,63}$"
 
+    Plan:
+      name: plan
+      in: path
+      required: true
+      description: The plan name, unique in its service, e.g. `pro`.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9._-]{1,64}$"
+
+    Org:
+      name: org
+      in: path
+      required: true
+      description: The service's own org ID, 1 to 64 characters.
+      schema:
+        type: string
+        maxLength: 64
+
     ServiceQuery:
       name: service
       in: query
@@ -1037,26 +1211,18 @@ components:
 
     CreditService:
       type: object
-      required: [name, enabled, defaultOrgLimit, defaultUserLimit]
+      required: [name, enabled]
       properties:
         name:
           type: string
         enabled:
           type: boolean
-        defaultOrgLimit:
-          type: integer
-          format: int64
-          description: The monthly org limit of orgs without limits of their own.
-        defaultUserLimit:
-          type: [integer, "null"]
-          format: int64
-          description: The user limit of those orgs; null when uncapped.
 
     ServiceDetail:
       allOf:
         - $ref: "#/components/schemas/CreditService"
         - type: object
-          required: [createdAt, apiKeys]
+          required: [createdAt, apiKeys, defaultPlan, plans]
           properties:
             createdAt:
               type: string
@@ -1065,67 +1231,152 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/ServiceApiKey"
+            defaultPlan:
+              type: [string, "null"]
+              description: The plan of orgs on none of their own; null for none.
+            plans:
+              type: array
+              items:
+                $ref: "#/components/schemas/Plan"
 
-    AdminOrgUsage:
+    Plan:
       type: object
-      required: [org, orgLimit, userLimit, custom, used]
+      required: [name, limits, createdAt, updatedAt]
       properties:
-        org:
+        name:
           type: string
-        orgLimit:
-          type: integer
-          format: int64
-        userLimit:
-          type: [integer, "null"]
-          format: int64
-          description: Null when users are uncapped.
-        custom:
-          type: boolean
-          description: False when the service's default limits apply.
-        used:
-          type: integer
-          format: int64
-          description: Monthly credits the org's users spent this UTC month.
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+        limits:
+          type: array
+          description: The plan's limits, org limits first, then by window length; empty for no limit.
+          items:
+            $ref: "#/components/schemas/PlanLimit"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
-    UserUsage:
+    PlanLimit:
       type: object
-      required: [org, user, monthlyAllowance, monthlyUsed, grants, balance]
+      description: |
+        Caps the credits the whole org (`scope` org) or each user (`scope`
+        user) may spend in a window of `count` units. A fixed window starts
+        on a UTC boundary: the hour, midnight, Monday or the 1st, counted
+        in multiples of `count` from the Unix epoch, so a fixed 5 hour
+        window always runs 00:00-05:00, 05:00-10:00 and so on. A session
+        window starts at the first charge after the last one reset.
+      required: [scope, window, unit, count, credits]
       properties:
-        org:
+        scope:
           type: string
-        user:
+          enum: [org, user]
+        window:
           type: string
-        monthlyAllowance:
+          enum: [fixed, session]
+        unit:
+          type: string
+          enum: [hour, day, week, month]
+        count:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+        credits:
           type: integer
           format: int64
-          description: The user's monthly credits under the current limits.
-        monthlyUsed:
-          type: integer
-          format: int64
-        grants:
-          type: integer
-          format: int64
-          description: What is left of the user's unexpired grants.
-        balance:
-          type: integer
-          format: int64
-          description: The user's unexpired credits.
+          minimum: 0
 
-    OrgLimits:
+    WindowUsage:
+      allOf:
+        - $ref: "#/components/schemas/PlanLimit"
+        - type: object
+          required: [used, remaining, startedAt, resetsAt]
+          properties:
+            used:
+              type: integer
+              format: int64
+              description: The plan credits spent in the window open now.
+            remaining:
+              type: integer
+              format: int64
+            startedAt:
+              type: [string, "null"]
+              format: date-time
+              description: Null for a session window that has not started.
+            resetsAt:
+              type: [string, "null"]
+              format: date-time
+              description: Null for a session window that has not started.
+
+    AssignPlanRequest:
       type: object
-      required: [service, org, orgLimit, userLimit]
+      required: [service]
+      properties:
+        service:
+          type: string
+          example: mesher
+        plan:
+          type: [string, "null"]
+          description: The name of one of the service's plans; omitted or null to take the org or user off its own plan.
+
+    PlanAssignment:
+      type: object
+      required: [service, org, plan]
       properties:
         service:
           type: string
         org:
           type: string
-        orgLimit:
+        user:
+          type: string
+          description: Left out for the org's plan.
+        plan:
+          type: [string, "null"]
+          description: Null when the org or user is on no plan of its own.
+
+    AdminOrgUsage:
+      type: object
+      required: [org, plan, custom, windows]
+      properties:
+        org:
+          type: string
+        plan:
+          type: [string, "null"]
+          description: Null when the org is on no plan.
+        custom:
+          type: boolean
+          description: False when the service's default plan applies.
+        windows:
+          type: array
+          description: The org limits of the org's plan.
+          items:
+            $ref: "#/components/schemas/WindowUsage"
+
+    UserUsage:
+      type: object
+      required: [org, user, plan, custom, windows, grants]
+      properties:
+        org:
+          type: string
+        user:
+          type: string
+        plan:
+          type: [string, "null"]
+          description: Null when the user is on no plan.
+        custom:
+          type: boolean
+          description: True when the user is on a plan of their own.
+        windows:
+          type: array
+          description: The user limits of the user's plan.
+          items:
+            $ref: "#/components/schemas/WindowUsage"
+        grants:
           type: integer
           format: int64
-        userLimit:
-          type: [integer, "null"]
-          format: int64
-          description: Null when users are uncapped.
+          description: What is left of the user's unexpired grants.
 
     Grant:
       type: object
@@ -1171,20 +1422,23 @@ components:
           description: False while the service's credit limiting is off.
         reason:
           type: string
-          enum: [org_limit, user_limit]
-          description: Why a refused charge was refused.
+          enum: [org_limit, user_limit, no_plan]
+          description: |
+            Why a refused charge was refused: a window of the org's plan
+            (org_limit) or of the user's plan (user_limit) is full, or the
+            user is on no plan; either way the grants don't cover the rest.
         renewsAt:
           type: string
           format: date-time
-          description: When a refused charge's monthly limits renew (the 1st, 00:00 UTC).
+          description: When the window that refused the charge resets.
         balance:
           type: integer
           format: int64
-          description: The user's unexpired credits after the charge.
-        orgRemaining:
+          description: The user's unexpired grant credits after the charge.
+        available:
           type: integer
           format: int64
-          description: What is left of the org limit this month.
+          description: What the user can still spend; left out while their plan has no limit.
 
     Refund:
       type: object
@@ -1207,11 +1461,15 @@ components:
         balance:
           type: integer
           format: int64
-          description: The user's unexpired credits after the refund.
+          description: The user's unexpired grant credits after the refund.
+        available:
+          type: integer
+          format: int64
+          description: What the user can spend after the refund; left out while their plan has no limit.
 
     Balance:
       type: object
-      required: [service, org, user, limited, balance, available, monthly, orgUsage, grants, renewsAt]
+      required: [service, org, user, limited, balance, available, plan, windows, grants]
       properties:
         service:
           type: string
@@ -1225,49 +1483,21 @@ components:
         balance:
           type: integer
           format: int64
-          description: |
-            The user's unexpired credits, as the ledger's `balanceAfter`
-            counts them. The monthly allowance joins it with the user's
-            first charge of the month.
+          description: The user's unexpired grant credits, as the ledger's `balanceAfter` counts them.
         available:
-          type: integer
+          type: [integer, "null"]
           format: int64
           description: |
-            What a charge can spend now: the grants, plus the monthly
-            allowance as far as the org limit allows.
-        monthly:
-          type: object
-          required: [limit, used, remaining]
-          description: The user's monthly allowance this UTC month.
-          properties:
-            limit:
-              type: integer
-              format: int64
-            used:
-              type: integer
-              format: int64
-            remaining:
-              type: integer
-              format: int64
-        orgUsage:
-          type: object
-          required: [limit, userLimit, used, remaining]
-          description: The org's monthly limits and usage this UTC month.
-          properties:
-            limit:
-              type: integer
-              format: int64
-            userLimit:
-              type: integer
-              format: int64
-              nullable: true
-              description: Null while users are uncapped.
-            used:
-              type: integer
-              format: int64
-            remaining:
-              type: integer
-              format: int64
+            What a charge can spend now: the least room any window has
+            left, plus the grants. Null while the plan has no limit.
+        plan:
+          type: [string, "null"]
+          description: The user's plan; null when they are on none.
+        windows:
+          type: array
+          description: The windows that apply to the user, org limits first.
+          items:
+            $ref: "#/components/schemas/WindowUsage"
         grants:
           type: array
           description: The user's unexpired grants, oldest (spent first) first.
@@ -1289,10 +1519,6 @@ components:
               expiresAt:
                 type: string
                 format: date-time
-        renewsAt:
-          type: string
-          format: date-time
-          description: When the monthly limits renew (the 1st, 00:00 UTC).
 
     LedgerEntry:
       type: object

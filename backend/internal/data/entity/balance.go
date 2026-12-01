@@ -23,38 +23,25 @@ type (
 		Viewer    *Viewer
 	}
 
-	// MonthlyCredits is a user's monthly allowance this month.
-	MonthlyCredits struct {
-		Limit     int64
-		Used      int64
-		Remaining int64
-	}
-
-	// OrgCredits is an org's monthly limits and usage this month.
-	OrgCredits struct {
-		Limit int64
-		// UserLimit is nil when users are uncapped.
-		UserLimit *int64
-		Used      int64
-		Remaining int64
-	}
-
 	// Balance is what one user of a service holds.
 	Balance struct {
 		Service Service
 		OrgID   string
 		UserID  string
-		// Credits is the user's unexpired credits, as the ledger's
+		// Credits is the user's unexpired grant credits, as the ledger's
 		// balances count them.
 		Credits int64
-		// Available is what a charge can spend now: the grants, and the
-		// monthly allowance as far as the org limit allows.
-		Available int64
-		Monthly   MonthlyCredits
-		Org       OrgCredits
+		// Available is what a charge can spend now: the room every window
+		// of the plan has left, plus the grants. It is nil while the plan
+		// has no limit.
+		Available *int64
+		// Plan is the user's plan; empty for none.
+		Plan string
+		// Windows are the limits that apply to the user, org limits
+		// first, with their windows open now.
+		Windows []WindowUsage
 		// Grants are the user's unexpired grants, oldest first.
-		Grants   []CreditBucket
-		RenewsAt time.Time
+		Grants []CreditBucket
 	}
 
 	// GetBalanceRequest asks for one user's balance. A viewer reads their

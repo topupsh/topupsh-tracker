@@ -50,18 +50,3 @@ func (mr *MockCreditRepositoryMockRecorder) CreateGrant(ctx, b, e, nextID interf
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateGrant", reflect.TypeOf((*MockCreditRepository)(nil).CreateGrant), ctx, b, e, nextID)
 }
-
-// UpsertOrgLimit mocks base method.
-func (m *MockCreditRepository) UpsertOrgLimit(ctx context.Context, l model.OrgLimit, nextID func() int64) (model.OrgLimit, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertOrgLimit", ctx, l, nextID)
-	ret0, _ := ret[0].(model.OrgLimit)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// UpsertOrgLimit indicates an expected call of UpsertOrgLimit.
-func (mr *MockCreditRepositoryMockRecorder) UpsertOrgLimit(ctx, l, nextID interface{}) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertOrgLimit", reflect.TypeOf((*MockCreditRepository)(nil).UpsertOrgLimit), ctx, l, nextID)
-}

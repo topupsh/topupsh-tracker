@@ -9,18 +9,20 @@
 // topup.sh account: the service links them to /balance#token=<view token>.
 // The token moves to sessionStorage and out of the address bar, and reads
 // stop working when it expires (an hour after it was issued).
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandLogo from '../components/BrandLogo.vue'
 import StatTile from '../components/StatTile.vue'
 import { fetchViewerBalance, listViewerLedger } from '../api'
-import { CARD, HEADING, SECONDARY, formatCredits, formatDateTime } from '../utils/credits'
+import { CARD, HEADING, SECONDARY, formatCredits, formatDateTime, usedPercent, windowLabel } from '../utils/credits'
 
 const TOKEN_KEY = 'topupsh.viewToken'
 const KIND_LABEL = {
   spend: 'Spent',
   refund: 'Refunded',
   grant: 'Granted',
+  // Monthly credits and limit changes are no longer written; older
+  // entries still show.
   renewal: 'Monthly credits',
   limit: 'Limit changed',
   expiry: 'Expired',
@@ -113,10 +115,11 @@ async function loadMore() {
   }
 }
 
-const monthlyPercent = computed(() => {
-  const m = balance.value.monthly
-  return m.limit > 0 ? Math.min(100, Math.round((m.used / m.limit) * 100)) : 100
-})
+// windowTitle names a window for its user: an org window is shared by
+// everyone in their org.
+function windowTitle(w) {
+  return w.scope === 'org' ? `Your org · ${windowLabel(w)}` : windowLabel(w)
+}
 
 function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' })
@@ -174,35 +177,40 @@ onMounted(load)
         </p>
 
         <div class="grid grid-cols-2 gap-3">
-          <StatTile label="Balance" :value="formatCredits(balance.balance)" test="balance-total">
-            <span class="text-[11px] text-gray-500 dark:text-zinc-400">Unexpired credits</span>
+          <StatTile label="Available now" :value="balance.available === null ? 'Unlimited' : formatCredits(balance.available)" test="balance-available">
+            <span class="text-[11px] text-gray-500 dark:text-zinc-400">What you can spend, within every limit</span>
           </StatTile>
-          <StatTile label="Available now" :value="formatCredits(balance.available)" test="balance-available">
-            <span class="text-[11px] text-gray-500 dark:text-zinc-400">What you can spend, within your org's limit</span>
+          <StatTile label="Grants" :value="formatCredits(balance.balance)" test="balance-total">
+            <span class="text-[11px] text-gray-500 dark:text-zinc-400">Extra credits, spent after your plan</span>
           </StatTile>
         </div>
 
-        <section :class="[CARD, 'p-4 flex flex-col gap-3']" data-test="balance-monthly">
+        <section :class="[CARD, 'p-4 flex flex-col gap-4']" data-test="balance-plan">
           <div class="flex items-baseline gap-3">
-            <h2 :class="[HEADING, 'grow']">This month</h2>
-            <span class="text-[11px] text-gray-500 dark:text-zinc-400">Renews {{ formatDateTime(balance.renewsAt) }}</span>
+            <h2 :class="[HEADING, 'grow']">Plan</h2>
+            <span v-if="balance.plan" class="text-xs font-bold font-mono text-gray-900 dark:text-zinc-100" data-test="balance-plan-name">{{ balance.plan }}</span>
           </div>
-          <div class="flex items-baseline gap-1.5 tabular-nums">
-            <span class="text-2xl font-black text-gray-900 dark:text-zinc-100">{{ formatCredits(balance.monthly.remaining) }}</span>
-            <span class="text-xs text-gray-500 dark:text-zinc-400">left of {{ formatCredits(balance.monthly.limit) }} · {{ formatCredits(balance.monthly.used) }} used</span>
+          <p v-if="!balance.plan" class="text-xs text-gray-500 dark:text-zinc-400" data-test="balance-no-plan">You're on no plan, so you can spend only granted credits.</p>
+          <p v-else-if="balance.windows.length === 0" class="text-xs text-gray-500 dark:text-zinc-400" data-test="balance-no-limits">Your plan has no limits.</p>
+          <div v-for="(w, i) in balance.windows" :key="i" class="flex flex-col gap-1.5" :data-test="`balance-window-${i}`">
+            <div class="flex items-baseline gap-3">
+              <h3 class="grow text-xs font-semibold text-gray-900 dark:text-zinc-100">{{ windowTitle(w) }}</h3>
+              <span class="text-[11px] text-gray-500 dark:text-zinc-400">{{ w.resetsAt ? `Resets ${formatDateTime(w.resetsAt)}` : 'Starts with your next use' }}</span>
+            </div>
+            <div class="flex items-baseline gap-1.5 tabular-nums">
+              <span class="text-2xl font-black text-gray-900 dark:text-zinc-100">{{ formatCredits(w.remaining) }}</span>
+              <span class="text-xs text-gray-500 dark:text-zinc-400">left of {{ formatCredits(w.credits) }} · {{ formatCredits(w.used) }} used</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-gray-100 dark:bg-zinc-800 overflow-hidden">
+              <div
+                class="h-full rounded-full"
+                :class="usedPercent(w) >= 100 ? 'bg-rose-500' : 'bg-gray-900 dark:bg-zinc-100'"
+                :style="{ width: `${usedPercent(w)}%` }"
+                data-test="balance-window-bar"
+              />
+            </div>
           </div>
-          <div class="h-1.5 rounded-full bg-gray-100 dark:bg-zinc-800 overflow-hidden">
-            <div
-              class="h-full rounded-full"
-              :class="monthlyPercent >= 100 ? 'bg-rose-500' : 'bg-gray-900 dark:bg-zinc-100'"
-              :style="{ width: `${monthlyPercent}%` }"
-              data-test="balance-monthly-bar"
-            />
-          </div>
-          <p class="text-[11px] text-gray-500 dark:text-zinc-400" data-test="balance-org">
-            Your org has {{ formatCredits(balance.orgUsage.remaining) }} of its {{ formatCredits(balance.orgUsage.limit) }} monthly credits left.
-            Unused monthly credits don't carry over.
-          </p>
+          <p v-if="balance.windows.length" class="text-[11px] text-gray-500 dark:text-zinc-400">Unused credits don't carry over when a limit resets.</p>
         </section>
 
         <section :class="CARD" data-test="balance-grants">

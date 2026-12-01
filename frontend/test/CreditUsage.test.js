@@ -11,9 +11,12 @@ import CreditUsage from '../src/components/CreditUsage.vue'
 import { createGrant, listUserUsage } from '../src/api'
 import { useToasts } from '../src/composables/useToasts'
 
+const win = (used, credits) => ({ scope: 'user', window: 'session', unit: 'hour', count: 5, credits, used, remaining: Math.max(credits - used, 0), startedAt: null, resetsAt: null })
 const USERS = [
-  { org: 'acme', user: 'alice', monthlyAllowance: 300, monthlyUsed: 80, grants: 0, balance: 220 },
-  { org: 'acme', user: 'bob', monthlyAllowance: 300, monthlyUsed: 300, grants: 70, balance: 70 },
+  { org: 'acme', user: 'alice', plan: 'pro', custom: false, windows: [win(80, 300)], grants: 0 },
+  { org: 'acme', user: 'bob', plan: 'max', custom: true, windows: [win(300, 300)], grants: 70 },
+  { org: 'acme', user: 'carol', plan: 'ultra', custom: true, windows: [], grants: 0 },
+  { org: 'initech', user: 'dan', plan: null, custom: false, windows: [], grants: 5 },
 ]
 
 async function mountUsage(page = { users: USERS, truncated: false }) {
@@ -36,28 +39,35 @@ describe('CreditUsage', () => {
     const wrapper = await mountUsage()
     expect(listUserUsage).toHaveBeenCalledWith('mesher', '')
     const alice = wrapper.find('[data-test="usage-acme-alice"]')
-    expect(alice.text()).toContain('80')
-    expect(alice.text()).toContain('/ 300')
-    expect(alice.text()).toContain('220')
-    expect(wrapper.find('[data-test="usage-acme-bob"] .text-rose-600').text()).toBe('300')
+    expect(alice.text()).toContain('pro')
+    expect(alice.text()).not.toContain('Own')
+    expect(alice.text()).toContain('5-hour session')
+    expect(alice.text()).toContain('80 / 300')
+    const bob = wrapper.find('[data-test="usage-acme-bob"]')
+    expect(bob.text()).toContain('Own')
+    expect(bob.text()).toContain('70')
+    expect(bob.find('.text-rose-600').text()).toBe('300')
+    expect(wrapper.find('[data-test="usage-acme-carol"]').text()).toContain('No user limits')
+    expect(wrapper.find('[data-test="usage-initech-dan"]').text()).toContain('No plan')
+    expect(wrapper.find('[data-test="usage-initech-dan"]').text()).toContain('Grants only')
     expect(wrapper.find('[data-test="usage-truncated"]').exists()).toBe(false)
   })
 
   it('filters by org, says when nothing matches, and warns when cut short', async () => {
     const wrapper = await mountUsage({ users: [], truncated: false })
-    expect(wrapper.find('[data-test="usage-empty"]').text()).toContain('No user has credits yet')
+    expect(wrapper.find('[data-test="usage-empty"]').text()).toContain('No user yet')
 
     listUserUsage.mockResolvedValueOnce({ users: [], truncated: false })
     await wrapper.find('[data-test="usage-org"]').setValue(' zed ')
     await wrapper.find('[data-test="usage-filter"]').trigger('submit')
     await flushPromises()
     expect(listUserUsage).toHaveBeenLastCalledWith('mesher', 'zed')
-    expect(wrapper.find('[data-test="usage-empty"]').text()).toBe('No user of “zed” has credits.')
+    expect(wrapper.find('[data-test="usage-empty"]').text()).toBe('No user of “zed” has a plan of their own, usage or grants.')
 
     listUserUsage.mockResolvedValueOnce({ users: USERS, truncated: true })
     await wrapper.find('[data-test="usage-filter"]').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('[data-test="usage-truncated"]').text()).toContain('first 2 users')
+    expect(wrapper.find('[data-test="usage-truncated"]').text()).toContain('first 4 users')
   })
 
   it('reports a failed load', async () => {

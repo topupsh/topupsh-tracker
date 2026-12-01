@@ -53,10 +53,10 @@ func TestNewRequestID(t *testing.T) {
 func TestCharge(t *testing.T) {
 	t.Run("charged, with a generated request id", func(t *testing.T) {
 		var got request
-		c := serve(t, &got, http.StatusOK, `{"requestId":"gen","charged":true,"limited":true,"balance":9,"orgRemaining":90}`)
+		c := serve(t, &got, http.StatusOK, `{"requestId":"gen","charged":true,"limited":true,"balance":9,"available":90}`)
 		rs, err := c.Charge(context.Background(), ChargeRequest{Org: "o", User: "u", Credits: 1, Operation: "tool_call"})
 		require.NoError(t, err)
-		assert.Equal(t, &Charge{RequestID: "gen", Charged: true, Limited: true, Balance: ptr(9), OrgRemaining: ptr(90)}, rs)
+		assert.Equal(t, &Charge{RequestID: "gen", Charged: true, Limited: true, Balance: ptr(9), Available: ptr(90)}, rs)
 		assert.Equal(t, http.MethodPost, got.method)
 		assert.Equal(t, "/api/v1/charges", got.path)
 		assert.Equal(t, "Bearer tpk_x", got.auth)
@@ -67,7 +67,7 @@ func TestCharge(t *testing.T) {
 
 	t.Run("refused", func(t *testing.T) {
 		var got request
-		c := serve(t, &got, http.StatusPaymentRequired, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z","balance":0,"orgRemaining":5}`)
+		c := serve(t, &got, http.StatusPaymentRequired, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z","balance":0,"available":0}`)
 		rs, err := c.Charge(context.Background(), ChargeRequest{RequestID: "r1", Org: "o", User: "u", Credits: 1})
 		require.NoError(t, err)
 		assert.False(t, rs.Charged)
@@ -84,10 +84,10 @@ func TestCharge(t *testing.T) {
 
 func TestRefund(t *testing.T) {
 	var got request
-	c := serve(t, &got, http.StatusOK, `{"requestId":"f1","chargeRequestId":"r1","limited":true,"credits":1,"refundedAt":"2026-11-22T01:02:03Z","balance":10}`)
+	c := serve(t, &got, http.StatusOK, `{"requestId":"f1","chargeRequestId":"r1","limited":true,"credits":1,"refundedAt":"2026-11-22T01:02:03Z","balance":10,"available":15}`)
 	rs, err := c.Refund(context.Background(), "r1")
 	require.NoError(t, err)
-	assert.Equal(t, &Refund{RequestID: "f1", ChargeRequestID: "r1", Limited: true, Credits: 1, RefundedAt: time.Date(2026, 11, 22, 1, 2, 3, 0, time.UTC), Balance: ptr(10)}, rs)
+	assert.Equal(t, &Refund{RequestID: "f1", ChargeRequestID: "r1", Limited: true, Credits: 1, RefundedAt: time.Date(2026, 11, 22, 1, 2, 3, 0, time.UTC), Balance: ptr(10), Available: ptr(15)}, rs)
 	assert.Equal(t, "/api/v1/refunds", got.path)
 	assert.Equal(t, "r1", got.body["chargeRequestId"])
 	assert.Len(t, got.body["requestId"], 26, "the refund gets a request id of its own")
@@ -98,19 +98,22 @@ func TestRefund(t *testing.T) {
 
 func TestBalance(t *testing.T) {
 	var got request
-	c := serve(t, &got, http.StatusOK, `{"service":"mesher","org":"o","user":"u","limited":true,"balance":12,"available":7,
-		"monthly":{"limit":10,"used":5,"remaining":5},"orgUsage":{"limit":100,"userLimit":10,"used":40,"remaining":60},
-		"grants":[{"id":"g","credits":5,"remaining":2,"createdAt":"2026-11-01T00:00:00Z","expiresAt":"2026-12-02T00:00:00Z"}],
-		"renewsAt":"2026-12-01T00:00:00Z"}`)
+	c := serve(t, &got, http.StatusOK, `{"service":"mesher","org":"o","user":"u","limited":true,"balance":2,"available":7,"plan":"pro",
+		"windows":[{"scope":"user","window":"session","unit":"hour","count":5,"credits":10,"used":5,"remaining":5,
+			"startedAt":"2026-11-30T10:00:00Z","resetsAt":"2026-11-30T15:00:00Z"},
+			{"scope":"user","window":"fixed","unit":"week","count":1,"credits":100,"used":0,"remaining":100,"startedAt":null,"resetsAt":null}],
+		"grants":[{"id":"g","credits":5,"remaining":2,"createdAt":"2026-11-01T00:00:00Z","expiresAt":"2026-12-02T00:00:00Z"}]}`)
 	rs, err := c.Balance(context.Background(), "o", "u")
 	require.NoError(t, err)
+	started, resets := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
 	assert.Equal(t, &Balance{
-		Service: "mesher", Org: "o", User: "u", Limited: true, Balance: 12, Available: 7,
-		Monthly:  MonthlyCredits{Limit: 10, Used: 5, Remaining: 5},
-		OrgUsage: OrgUsage{Limit: 100, UserLimit: ptr(10), Used: 40, Remaining: 60},
+		Service: "mesher", Org: "o", User: "u", Limited: true, Balance: 2, Available: ptr(7), Plan: "pro",
+		Windows: []Window{
+			{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10, Used: 5, Remaining: 5, StartedAt: &started, ResetsAt: &resets},
+			{Scope: "user", Window: "fixed", Unit: "week", Count: 1, Credits: 100, Remaining: 100},
+		},
 		Grants: []Grant{{ID: "g", Credits: 5, Remaining: 2,
 			CreatedAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)}},
-		RenewsAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 	}, rs)
 	assert.Equal(t, http.MethodGet, got.method)
 	assert.Equal(t, "/api/v1/balances", got.path)
