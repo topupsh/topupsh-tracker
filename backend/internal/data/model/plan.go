@@ -8,18 +8,22 @@ import "time"
 
 // Limit scopes.
 const (
+	// LimitScopeInvalid is no scope.
+	LimitScopeInvalid LimitScope = iota
 	// LimitScopeOrg caps what all users of an org spend together.
-	LimitScopeOrg LimitScope = iota + 1
+	LimitScopeOrg
 	// LimitScopeUser caps what each user spends.
 	LimitScopeUser
 )
 
 // Window types.
 const (
+	// WindowTypeInvalid is no type.
+	WindowTypeInvalid WindowType = iota
 	// WindowTypeFixed windows start on UTC calendar boundaries: N hours or
 	// days counted from the Unix epoch, N weeks from Monday 00:00 or N
 	// months from the 1st.
-	WindowTypeFixed WindowType = iota + 1
+	WindowTypeFixed
 	// WindowTypeSession windows start at the first charge after the
 	// previous window ended and last N units.
 	WindowTypeSession
@@ -27,7 +31,9 @@ const (
 
 // Period units.
 const (
-	PeriodUnitHour PeriodUnit = iota + 1
+	// PeriodUnitInvalid is no unit.
+	PeriodUnitInvalid PeriodUnit = iota
+	PeriodUnitHour
 	PeriodUnitDay
 	PeriodUnitWeek
 	PeriodUnitMonth

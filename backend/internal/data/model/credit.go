@@ -21,15 +21,19 @@ const (
 
 // Bucket types.
 const (
+	// BucketTypeInvalid is no type.
+	BucketTypeInvalid BucketType = iota
 	// BucketTypeMonthly was a user's monthly allowance; plans replaced it
 	// and no bucket of this type is written any more.
-	BucketTypeMonthly BucketType = iota + 1
+	BucketTypeMonthly
 	BucketTypeGrant
 )
 
 // Ledger entry types.
 const (
-	EntryTypeSpend EntryType = iota + 1
+	// EntryTypeInvalid is no type.
+	EntryTypeInvalid EntryType = iota
+	EntryTypeSpend
 	EntryTypeRefund
 	EntryTypeGrant
 	// EntryTypeRenewal and EntryTypeLimit were monthly bucket changes;
@@ -43,8 +47,10 @@ const (
 
 // Ledger entry actors.
 const (
+	// ActorTypeInvalid is no actor.
+	ActorTypeInvalid ActorType = iota
 	// ActorTypeService is the entry's service, through its API key.
-	ActorTypeService ActorType = iota + 1
+	ActorTypeService
 	// ActorTypeAdmin is the root admin.
 	ActorTypeAdmin
 	// ActorTypeScheduler is the scheduled credit jobs.
@@ -53,8 +59,10 @@ const (
 
 // Refusal reasons of a refused charge.
 const (
+	// RefusalReasonInvalid is no reason: the charge was not refused.
+	RefusalReasonInvalid RefusalReason = iota
 	// RefusalReasonOrgLimit is an org limit of the org's plan.
-	RefusalReasonOrgLimit RefusalReason = iota + 1
+	RefusalReasonOrgLimit
 	// RefusalReasonUserLimit is a user limit of the user's plan.
 	RefusalReasonUserLimit
 	// RefusalReasonNoPlan is a user on no plan without the grants to pay.

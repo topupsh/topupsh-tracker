@@ -59,6 +59,16 @@ Views define the external structures, like JSON inputs/outputs.
 - Structs use `json:"fieldName"` struct tags for serialization properties.
 - Do not contain behavior/business logic or persistence details here.
 
+### Models (`internal/data/model/`)
+- **Enums:** an integer enum type's first constant is always `<Type>Invalid <Type> = iota`, the zero value meaning unset or unknown; the real values follow from 1. Never use `iota + 1` or a bare `0` for the type: compare with and return `<Type>Invalid`. Append new values at the end; never reorder, since the numbers are stored.
+  ```go
+  const (
+  	BucketTypeInvalid BucketType = iota
+  	BucketTypeMonthly
+  	BucketTypeGrant
+  )
+  ```
+
 ## 3. General Best Practices
 - **ID parsing:** Use `monoflake.IDFromBase62(c.Params("id")).Int64()` to parse base-62 ID strings from route parameters to standard int64 IDs.
 - **Param validation:** Always check for missing route parameters inside `FromHTTPRequestTo...RequestEntity` and return `nil` if validation fails.

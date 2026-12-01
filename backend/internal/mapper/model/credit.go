@@ -208,7 +208,8 @@ var (
 	}
 )
 
-// keyOf is the stored value of a kind; 0 for an unknown one.
+// keyOf is the stored value of a kind; the zero (Invalid) value for an
+// unknown one.
 func keyOf[K comparable, V comparable](m map[K]V, v V) K {
 	for k, kind := range m {
 		if kind == v {
@@ -242,14 +243,14 @@ func FromBucketTypeModelToBucketKindEntity(t model.BucketType) entity.BucketKind
 }
 
 // FromBucketKindEntityToBucketTypeModel maps a bucket kind to its stored
-// type; 0 for an unknown kind.
+// type; the type's Invalid value for an unknown kind.
 func FromBucketKindEntityToBucketTypeModel(k entity.BucketKind) model.BucketType {
 	for t, kind := range _bucketKinds {
 		if kind == k {
 			return t
 		}
 	}
-	return 0
+	return model.BucketTypeInvalid
 }
 
 // FromEntryTypeModelToLedgerKindEntity maps a stored ledger entry type to
@@ -259,14 +260,14 @@ func FromEntryTypeModelToLedgerKindEntity(t model.EntryType) entity.LedgerKind {
 }
 
 // FromLedgerKindEntityToEntryTypeModel maps a ledger kind to its stored
-// type; 0 for an unknown kind.
+// type; the type's Invalid value for an unknown kind.
 func FromLedgerKindEntityToEntryTypeModel(k entity.LedgerKind) model.EntryType {
 	for t, kind := range _ledgerKinds {
 		if kind == k {
 			return t
 		}
 	}
-	return 0
+	return model.EntryTypeInvalid
 }
 
 // FromActorTypeModelToActorKindEntity maps a stored actor type to its kind;
@@ -276,12 +277,12 @@ func FromActorTypeModelToActorKindEntity(t model.ActorType) entity.ActorKind {
 }
 
 // FromActorKindEntityToActorTypeModel maps an actor kind to its stored
-// type; 0 for an unknown kind.
+// type; the type's Invalid value for an unknown kind.
 func FromActorKindEntityToActorTypeModel(k entity.ActorKind) model.ActorType {
 	for t, kind := range _actorKinds {
 		if kind == k {
 			return t
 		}
 	}
-	return 0
+	return model.ActorTypeInvalid
 }

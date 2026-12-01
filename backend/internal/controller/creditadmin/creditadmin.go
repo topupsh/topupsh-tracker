@@ -182,7 +182,7 @@ func (c *controller) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (
 	limits := make([]model.PlanLimit, len(rq.Limits))
 	for i, l := range rq.Limits {
 		m := mappermodel.FromPlanLimitEntityToPlanLimitModel(l)
-		if m.LimitScope == 0 || m.WindowType == 0 || m.PeriodUnit == 0 || m.PeriodCount < 1 || m.PeriodCount > MaxPeriodCount || m.Credits < 0 {
+		if m.LimitScope == model.LimitScopeInvalid || m.WindowType == model.WindowTypeInvalid || m.PeriodUnit == model.PeriodUnitInvalid || m.PeriodCount < 1 || m.PeriodCount > MaxPeriodCount || m.Credits < 0 {
 			return nil, ErrInvalidLimit
 		}
 		w := window{m.LimitScope, m.WindowType, m.PeriodUnit, m.PeriodCount}
