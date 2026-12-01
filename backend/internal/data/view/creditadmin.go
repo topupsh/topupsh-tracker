@@ -5,43 +5,43 @@
 package view
 
 type (
-	// Service is a service and its credit limiting switch.
-	Service struct {
+	// Product is a product and its credit limiting switch.
+	Product struct {
 		Name    string `json:"name"`
 		Enabled bool   `json:"enabled"`
 	}
 
-	// ServiceDetail is a service with its API keys and plans, for the
+	// ProductDetail is a product with its API keys and plans, for the
 	// admin.
-	ServiceDetail struct {
-		Service
+	ProductDetail struct {
+		Product
 		CreatedAt string          `json:"createdAt"`
-		APIKeys   []ServiceAPIKey `json:"apiKeys"`
+		APIKeys   []ProductAPIKey `json:"apiKeys"`
 		// DefaultPlan is the plan of orgs on none of their own; null for
 		// none.
 		DefaultPlan *string `json:"defaultPlan"`
 		Plans       []Plan  `json:"plans"`
 	}
 
-	// ListServicesResponse is the body of GET /api/v1/services.
-	ListServicesResponse struct {
-		Services []ServiceDetail `json:"services"`
+	// ListProductsResponse is the body of GET /api/v1/products.
+	ListProductsResponse struct {
+		Products []ProductDetail `json:"products"`
 	}
 
-	// SetServiceDefaultsRequest is the body of PUT
-	// /api/v1/services/{service}/defaults.
-	SetServiceDefaultsRequest struct {
+	// SetProductDefaultsRequest is the body of PUT
+	// /api/v1/products/{product}/defaults.
+	SetProductDefaultsRequest struct {
 		// Plan is the default plan; omitted or null for none.
 		Plan *string `json:"plan"`
 	}
 
-	// ServiceDefaults is a service's default plan.
-	ServiceDefaults struct {
-		Service     string  `json:"service"`
+	// ProductDefaults is a product's default plan.
+	ProductDefaults struct {
+		Product     string  `json:"product"`
 		DefaultPlan *string `json:"defaultPlan"`
 	}
 
-	// Plan is a named set of limits of a service.
+	// Plan is a named set of limits of a product.
 	Plan struct {
 		Name string `json:"name"`
 		// Limits are the plan's limits, org limits first; an empty list
@@ -64,28 +64,28 @@ type (
 	}
 
 	// SavePlanRequest is the body of PUT
-	// /api/v1/services/{service}/plans/{plan}.
+	// /api/v1/products/{product}/plans/{plan}.
 	SavePlanRequest struct {
 		Limits *[]PlanLimit `json:"limits"`
 	}
 
-	// ServicePlan is a plan of a service.
-	ServicePlan struct {
-		Service string `json:"service"`
+	// ProductPlan is a plan of a product.
+	ProductPlan struct {
+		Product string `json:"product"`
 		Plan
 	}
 
 	// ListPlansResponse is the body of GET
-	// /api/v1/services/{service}/plans.
+	// /api/v1/products/{product}/plans.
 	ListPlansResponse struct {
-		Service string `json:"service"`
+		Product string `json:"product"`
 		Plans   []Plan `json:"plans"`
 	}
 
 	// AssignPlanRequest is the body of PUT /api/v1/orgs/{org}/plan and
 	// PUT /api/v1/orgs/{org}/users/{user}/plan.
 	AssignPlanRequest struct {
-		Service string `json:"service"`
+		Product string `json:"product"`
 		// Plan is omitted or null to take the org or user off its own
 		// plan.
 		Plan *string `json:"plan"`
@@ -93,7 +93,7 @@ type (
 
 	// PlanAssignment is the plan an org, or one user of it, is on.
 	PlanAssignment struct {
-		Service string `json:"service"`
+		Product string `json:"product"`
 		Org     string `json:"org"`
 		User    string `json:"user,omitempty"`
 		// Plan is null when the org or user is on no plan of its own.
@@ -117,15 +117,15 @@ type (
 		Org string `json:"org"`
 		// Plan is null when the org is on no plan.
 		Plan *string `json:"plan"`
-		// Custom is false when the service's default plan applies.
+		// Custom is false when the product's default plan applies.
 		Custom  bool          `json:"custom"`
 		Windows []WindowUsage `json:"windows"`
 	}
 
 	// ListOrgUsageResponse is the body of GET
-	// /api/v1/services/{service}/orgs.
+	// /api/v1/products/{product}/orgs.
 	ListOrgUsageResponse struct {
-		Service string          `json:"service"`
+		Product string          `json:"product"`
 		Orgs    []AdminOrgUsage `json:"orgs"`
 	}
 
@@ -142,17 +142,17 @@ type (
 	}
 
 	// ListUserUsageResponse is the body of GET
-	// /api/v1/services/{service}/users.
+	// /api/v1/products/{product}/users.
 	ListUserUsageResponse struct {
-		Service string      `json:"service"`
+		Product string      `json:"product"`
 		Users   []UserUsage `json:"users"`
 		// Truncated is true when more users match than are listed.
 		Truncated bool `json:"truncated"`
 	}
 
-	// SetServiceEnabledRequest is the body of PUT
-	// /api/v1/services/{service}/enabled.
-	SetServiceEnabledRequest struct {
+	// SetProductEnabledRequest is the body of PUT
+	// /api/v1/products/{product}/enabled.
+	SetProductEnabledRequest struct {
 		Enabled *bool `json:"enabled"`
 	}
 
@@ -161,7 +161,7 @@ type (
 		// RequestID makes the grant safe to retry; topup.sh makes one when
 		// it is empty.
 		RequestID string `json:"requestId,omitempty"`
-		Service   string `json:"service"`
+		Product   string `json:"product"`
 		Org       string `json:"org"`
 		User      string `json:"user"`
 		Credits   int64  `json:"credits"`
@@ -171,7 +171,7 @@ type (
 	Grant struct {
 		ID        string `json:"id"`
 		RequestID string `json:"requestId"`
-		Service   string `json:"service"`
+		Product   string `json:"product"`
 		Org       string `json:"org"`
 		User      string `json:"user"`
 		Credits   int64  `json:"credits"`

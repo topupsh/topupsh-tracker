@@ -34,7 +34,7 @@ export const routes = [
     meta: { public: true, title: 'Admin' },
   },
   {
-    // A service's user, signed in by the view token the service links them
+    // A product's user, signed in by the view token the product links them
     // with (#token=...): their own credits, read-only.
     path: '/balance',
     name: 'balance',

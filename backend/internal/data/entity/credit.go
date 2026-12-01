@@ -26,7 +26,7 @@ const (
 
 // Ledger entry actors.
 const (
-	ActorKindService   ActorKind = "service"
+	ActorKindProduct   ActorKind = "product"
 	ActorKindAdmin     ActorKind = "admin"
 	ActorKindScheduler ActorKind = "scheduler"
 )
@@ -82,8 +82,8 @@ type (
 	// PeriodUnit is the unit of a window's length.
 	PeriodUnit string
 
-	// Service is a product that charges credits, e.g. mesher or tmphost.
-	Service struct {
+	// Product is a product that charges credits, e.g. mesher or tmphost.
+	Product struct {
 		ID        int64
 		Name      string
 		Enabled   bool
@@ -93,10 +93,10 @@ type (
 		DefaultPlanID *int64
 	}
 
-	// Plan is a named set of limits of a service, e.g. pro or max.
+	// Plan is a named set of limits of a product, e.g. pro or max.
 	Plan struct {
 		ID        int64
-		ServiceID int64
+		ProductID int64
 		Name      string
 		// Limits are the plan's limits, org limits first; a plan without
 		// any is unlimited.
@@ -127,10 +127,10 @@ type (
 		ResetsAt  *time.Time
 	}
 
-	// ServiceAPIKey is a service's API key; only its hash is kept.
-	ServiceAPIKey struct {
+	// ProductAPIKey is a product's API key; only its hash is kept.
+	ProductAPIKey struct {
 		ID        int64
-		ServiceID int64
+		ProductID int64
 		Prefix    string
 		KeyHash   string
 		CreatedAt time.Time
@@ -140,7 +140,7 @@ type (
 	// CreditBucket is a lot of credits a user can spend, oldest first.
 	CreditBucket struct {
 		ID        int64
-		ServiceID int64
+		ProductID int64
 		OrgID     string
 		UserID    string
 		Kind      BucketKind
@@ -150,10 +150,10 @@ type (
 		ExpiresAt time.Time
 	}
 
-	// Charge is one spend a service asked for and its outcome.
+	// Charge is one spend a product asked for and its outcome.
 	Charge struct {
 		ID        int64
-		ServiceID int64
+		ProductID int64
 		RequestID string
 		OrgID     string
 		UserID    string
@@ -172,7 +172,7 @@ type (
 	// Refund gives a charge's credits back.
 	Refund struct {
 		ID        int64
-		ServiceID int64
+		ProductID int64
 		RequestID string
 		// ChargeRequestID is the request ID of the refunded charge.
 		ChargeRequestID string
@@ -193,9 +193,9 @@ type (
 	// LedgerEntry is one change to a user's balance.
 	LedgerEntry struct {
 		ID        int64
-		ServiceID int64
-		// ServiceName is set where entries of several services are read.
-		ServiceName string
+		ProductID int64
+		// ProductName is set where entries of several products are read.
+		ProductName string
 		// RequestID is the request that made the entry; empty on entries
 		// the system makes.
 		RequestID    string

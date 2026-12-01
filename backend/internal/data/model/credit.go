@@ -49,8 +49,8 @@ const (
 const (
 	// ActorTypeInvalid is no actor.
 	ActorTypeInvalid ActorType = iota
-	// ActorTypeService is the entry's service, through its API key.
-	ActorTypeService
+	// ActorTypeProduct is the entry's product, through its API key.
+	ActorTypeProduct
 	// ActorTypeAdmin is the root admin.
 	ActorTypeAdmin
 	// ActorTypeScheduler is the scheduled credit jobs.
@@ -86,32 +86,32 @@ type (
 	// 0 is not refused.
 	RefusalReason uint8
 
-	// ExternalIDMapping maps a calling service's own org, or org and user,
+	// ExternalIDMapping maps a calling product's own org, or org and user,
 	// identifiers to the int64 MappingID the other tables store. An org's
 	// row has an empty UserID. Rows are never changed.
 	ExternalIDMapping struct {
 		ID        int64 `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt time.Time
-		ServiceID int64  `gorm:"uniqueIndex:idx_external_id_mappings_subject;uniqueIndex:idx_external_id_mappings_service_mapping;not null"`
+		ProductID int64  `gorm:"uniqueIndex:idx_external_id_mappings_subject;uniqueIndex:idx_external_id_mappings_product_mapping;not null"`
 		OrgID     string `gorm:"type:varchar(64);uniqueIndex:idx_external_id_mappings_subject;not null"`
 		UserID    string `gorm:"type:varchar(64);uniqueIndex:idx_external_id_mappings_subject;not null"`
-		// MappingID is the xxhash64 of the service's base62 ID, the org and,
-		// for a user, the user. It is unique per service: an org or user
+		// MappingID is the xxhash64 of the product's base62 ID, the org and,
+		// for a user, the user. It is unique per product: an org or user
 		// that hashes like a stored one shares its mapping.
-		MappingID int64 `gorm:"uniqueIndex:idx_external_id_mappings_service_mapping;not null"`
+		MappingID int64 `gorm:"uniqueIndex:idx_external_id_mappings_product_mapping;not null"`
 	}
 
-	// OperationMapping maps an operation a calling service charges for to
+	// OperationMapping maps an operation a calling product charges for to
 	// the int64 MappingID the ledger stores. Rows are never
 	// changed.
 	OperationMapping struct {
 		ID        int64 `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt time.Time
-		ServiceID int64  `gorm:"uniqueIndex:idx_operation_mappings_service_mapping;not null"`
+		ProductID int64  `gorm:"uniqueIndex:idx_operation_mappings_product_mapping;not null"`
 		Operation string `gorm:"type:varchar(128);not null"`
-		// MappingID is the xxhash64 of the service's base62 ID and the
+		// MappingID is the xxhash64 of the product's base62 ID and the
 		// operation.
-		MappingID int64 `gorm:"uniqueIndex:idx_operation_mappings_service_mapping;not null"`
+		MappingID int64 `gorm:"uniqueIndex:idx_operation_mappings_product_mapping;not null"`
 	}
 
 	// CreditBucket is a lot of credits a user can spend beyond their plan:
@@ -120,10 +120,10 @@ type (
 	CreditBucket struct {
 		ID            int64     `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt     time.Time `gorm:"index:idx_credit_buckets_fifo,priority:4;not null"`
-		ServiceID     int64     `gorm:"index:idx_credit_buckets_fifo,priority:1;not null"`
+		ProductID     int64     `gorm:"index:idx_credit_buckets_fifo,priority:1;not null"`
 		OrgMappingID  int64     `gorm:"index:idx_credit_buckets_fifo,priority:2;not null"`
 		UserMappingID int64     `gorm:"index:idx_credit_buckets_fifo,priority:3;not null"`
-		// OrgID and UserID are the service's own IDs, which the mapping IDs
+		// OrgID and UserID are the product's own IDs, which the mapping IDs
 		// map; they are not stored here.
 		OrgID      string     `gorm:"-"`
 		UserID     string     `gorm:"-"`
@@ -145,16 +145,16 @@ type (
 	// LedgerEntry is one change to a user's balance, or a refused charge.
 	// Entries are written in the same transaction as the change and are
 	// never updated or deleted. A charge is a spend or refusal entry and
-	// its refund a refund entry of its own; each request a service sends
-	// has its own RequestID, unique per service, so a retry never charges,
+	// its refund a refund entry of its own; each request a product sends
+	// has its own RequestID, unique per product, so a retry never charges,
 	// refunds or grants twice.
 	LedgerEntry struct {
 		ID            int64 `gorm:"primaryKey;autoIncrement:false;index:idx_ledger_entries_subject,priority:4"`
 		CreatedAt     time.Time
-		ServiceID     int64 `gorm:"index:idx_ledger_entries_subject,priority:1;uniqueIndex:idx_ledger_entries_service_request;not null"`
+		ProductID     int64 `gorm:"index:idx_ledger_entries_subject,priority:1;uniqueIndex:idx_ledger_entries_product_request;not null"`
 		OrgMappingID  int64 `gorm:"index:idx_ledger_entries_subject,priority:2;not null"`
 		UserMappingID int64 `gorm:"index:idx_ledger_entries_subject,priority:3;not null"`
-		// OrgID and UserID are the service's own IDs, which the mapping IDs
+		// OrgID and UserID are the product's own IDs, which the mapping IDs
 		// map; they are not stored here.
 		OrgID     string    `gorm:"-"`
 		UserID    string    `gorm:"-"`
@@ -162,7 +162,7 @@ type (
 		// RequestID is the request that made the entry: a charge, refund or
 		// grant. It is nil on entries the system makes (renewal, limit,
 		// expiry).
-		RequestID *string `gorm:"type:varchar(32);uniqueIndex:idx_ledger_entries_service_request"`
+		RequestID *string `gorm:"type:varchar(32);uniqueIndex:idx_ledger_entries_product_request"`
 		// RefundOf is the ID of the spend entry a refund entry gives back;
 		// a spend is refunded once.
 		RefundOf *int64 `gorm:"uniqueIndex:idx_ledger_entries_refund_of"`
@@ -183,12 +183,12 @@ type (
 		// refusal or refund entry: their plan's room plus their grants.
 		// It is nil on the other entries and while the plan has no limit.
 		AvailableAfter *int64
-		// ActorType is who or what made the change: the service, the admin
+		// ActorType is who or what made the change: the product, the admin
 		// or the scheduler.
 		ActorType ActorType `gorm:"type:smallint;not null"`
 		// OperationMappingID maps the operation; 0 when there is none.
 		OperationMappingID int64 `gorm:"not null;default:0"`
-		// Operation is the service's operation, which OperationMappingID
+		// Operation is the product's operation, which OperationMappingID
 		// maps; it is not stored here.
 		Operation string `gorm:"-"`
 	}

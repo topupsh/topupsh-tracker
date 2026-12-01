@@ -53,16 +53,16 @@ func (mr *MockChargeRepositoryMockRecorder) Charge(ctx, e, nextID interface{}) *
 }
 
 // Refund mocks base method.
-func (m *MockChargeRepository) Refund(ctx context.Context, serviceID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (repository.RefundResult, error) {
+func (m *MockChargeRepository) Refund(ctx context.Context, productID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (repository.RefundResult, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Refund", ctx, serviceID, requestID, chargeRequestID, at, nextID)
+	ret := m.ctrl.Call(m, "Refund", ctx, productID, requestID, chargeRequestID, at, nextID)
 	ret0, _ := ret[0].(repository.RefundResult)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Refund indicates an expected call of Refund.
-func (mr *MockChargeRepositoryMockRecorder) Refund(ctx, serviceID, requestID, chargeRequestID, at, nextID interface{}) *gomock.Call {
+func (mr *MockChargeRepositoryMockRecorder) Refund(ctx, productID, requestID, chargeRequestID, at, nextID interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Refund", reflect.TypeOf((*MockChargeRepository)(nil).Refund), ctx, serviceID, requestID, chargeRequestID, at, nextID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Refund", reflect.TypeOf((*MockChargeRepository)(nil).Refund), ctx, productID, requestID, chargeRequestID, at, nextID)
 }

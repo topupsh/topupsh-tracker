@@ -21,7 +21,7 @@ const USERS = [
 
 async function mountUsage(page = { users: USERS, truncated: false }) {
   listUserUsage.mockResolvedValue(page)
-  const wrapper = mount(CreditUsage, { props: { service: 'mesher' } })
+  const wrapper = mount(CreditUsage, { props: { product: 'mesher' } })
   await flushPromises()
   return wrapper
 }
@@ -34,7 +34,7 @@ describe('CreditUsage', () => {
 
   it('lists users with their usage', async () => {
     listUserUsage.mockReturnValueOnce(new Promise(() => {}))
-    expect(mount(CreditUsage, { props: { service: 'mesher' } }).find('[data-test="usage-loading"]').exists()).toBe(true)
+    expect(mount(CreditUsage, { props: { product: 'mesher' } }).find('[data-test="usage-loading"]').exists()).toBe(true)
 
     const wrapper = await mountUsage()
     expect(listUserUsage).toHaveBeenCalledWith('mesher', '')
@@ -73,7 +73,7 @@ describe('CreditUsage', () => {
   it('reports a failed load', async () => {
     const err = new Error('boom')
     listUserUsage.mockRejectedValueOnce(err)
-    const wrapper = mount(CreditUsage, { props: { service: 'mesher' } })
+    const wrapper = mount(CreditUsage, { props: { product: 'mesher' } })
     await flushPromises()
     expect(wrapper.emitted('error')).toEqual([[err]])
   })
@@ -89,7 +89,7 @@ describe('CreditUsage', () => {
     createGrant.mockResolvedValueOnce({ user: 'bob', credits: 50, expiresAt: '2026-12-23T00:00:00Z' })
     await wrapper.find('[data-test="grant-form"]').trigger('submit')
     await flushPromises()
-    expect(createGrant).toHaveBeenCalledWith({ service: 'mesher', org: 'acme', user: 'bob', credits: 50 })
+    expect(createGrant).toHaveBeenCalledWith({ product: 'mesher', org: 'acme', user: 'bob', credits: 50 })
     expect(useToasts().toasts.value.at(-1).message).toContain('Granted 50 credits to bob')
     expect(wrapper.find('[data-test="grant-credits"]').element.value).toBe('')
     expect(listUserUsage).toHaveBeenCalledTimes(2)

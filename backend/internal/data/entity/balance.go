@@ -7,25 +7,25 @@ package entity
 import "time"
 
 type (
-	// Viewer is one user of a service, reading their own credits with a
-	// view token the service issued.
+	// Viewer is one user of a product, reading their own credits with a
+	// view token the product issued.
 	Viewer struct {
-		ServiceID int64
+		ProductID int64
 		OrgID     string
 		UserID    string
 	}
 
-	// Reader is who reads credits: a service with its key (ServiceID),
+	// Reader is who reads credits: a product with its key (ProductID),
 	// the root admin, or a viewer. Exactly one is set.
 	Reader struct {
-		ServiceID int64
+		ProductID int64
 		Root      bool
 		Viewer    *Viewer
 	}
 
-	// Balance is what one user of a service holds.
+	// Balance is what one user of a product holds.
 	Balance struct {
-		Service Service
+		Product Product
 		OrgID   string
 		UserID  string
 		// Credits is the user's unexpired grant credits, as the ledger's
@@ -45,10 +45,10 @@ type (
 	}
 
 	// GetBalanceRequest asks for one user's balance. A viewer reads their
-	// own and sets no other field; the root admin names the service.
+	// own and sets no other field; the root admin names the product.
 	GetBalanceRequest struct {
 		Reader      Reader
-		ServiceName string
+		ProductName string
 		OrgID       string
 		UserID      string
 	}
@@ -62,7 +62,7 @@ type (
 	// first. Empty filters match everything the reader may see.
 	ListLedgerEntriesRequest struct {
 		Reader      Reader
-		ServiceName string
+		ProductName string
 		OrgID       string
 		UserID      string
 		// Cursor is the NextCursor of the previous page; 0 starts at the
@@ -79,10 +79,10 @@ type (
 		NextCursor int64
 	}
 
-	// CreateViewTokenRequest asks a service for a token that lets one of
+	// CreateViewTokenRequest asks a product for a token that lets one of
 	// its users read their own credits.
 	CreateViewTokenRequest struct {
-		ServiceID int64
+		ProductID int64
 		OrgID     string
 		UserID    string
 	}

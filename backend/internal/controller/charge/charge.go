@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package charge spends and refunds credits for the services.
+// Package charge spends and refunds credits for the products.
 package charge
 
 //go:generate mockgen -source=charge.go -destination=mocks/charge.go -package=mocks
@@ -53,8 +53,8 @@ const (
 	ErrChargeNotFound errstr = "charge not found"
 	// ErrNotCharged is returned when refunding a refused charge.
 	ErrNotCharged errstr = "charge was refused"
-	// ErrServiceNotFound is returned when the calling service is gone.
-	ErrServiceNotFound errstr = "service not found"
+	// ErrProductNotFound is returned when the calling product is gone.
+	ErrProductNotFound errstr = "product not found"
 )
 
 type (
@@ -64,7 +64,7 @@ type (
 		// grants allow it: from the plan while every window has room, then
 		// from grants, oldest first. A refused
 		// charge spends nothing. A retry with the same request ID returns
-		// the original outcome. While the service's switch is off it
+		// the original outcome. While the product's switch is off it
 		// succeeds without spending or recording anything.
 		CreateCharge(ctx context.Context, rq *entity.CreateChargeRequest) (*entity.CreateChargeResponse, error)
 		// CreateRefund gives a charge back to the windows and buckets it
@@ -111,7 +111,7 @@ func (c *controller) CreateCharge(ctx context.Context, rq *entity.CreateChargeRe
 	}
 	rs, err := c.charges.Charge(ctx, model.LedgerEntry{
 		CreatedAt: c.now().UTC(),
-		ServiceID: rq.ServiceID,
+		ProductID: rq.ProductID,
 		RequestID: &rq.RequestID,
 		OrgID:     rq.OrgID,
 		UserID:    rq.UserID,
@@ -123,7 +123,7 @@ func (c *controller) CreateCharge(ctx context.Context, rq *entity.CreateChargeRe
 	}
 	if !rs.Limited {
 		return &entity.CreateChargeResponse{Charge: entity.Charge{
-			ServiceID: rq.ServiceID, RequestID: rq.RequestID, OrgID: rq.OrgID,
+			ProductID: rq.ProductID, RequestID: rq.RequestID, OrgID: rq.OrgID,
 			UserID: rq.UserID, Credits: rq.Credits, Operation: rq.Operation,
 		}}, nil
 	}
@@ -141,13 +141,13 @@ func (c *controller) CreateRefund(ctx context.Context, rq *entity.CreateRefundRe
 	case !validLen(rq.ChargeRequestID, _maxRequestIDLen):
 		return nil, ErrInvalidChargeRequestID
 	}
-	rs, err := c.charges.Refund(ctx, rq.ServiceID, rq.RequestID, rq.ChargeRequestID, c.now().UTC(), c.ids.NextID)
+	rs, err := c.charges.Refund(ctx, rq.ProductID, rq.RequestID, rq.ChargeRequestID, c.now().UTC(), c.ids.NextID)
 	if err != nil {
 		return nil, mapError(err, "refund")
 	}
 	if !rs.Limited {
 		return &entity.CreateRefundResponse{Refund: entity.Refund{
-			ServiceID: rq.ServiceID, RequestID: rq.RequestID, ChargeRequestID: rq.ChargeRequestID,
+			ProductID: rq.ProductID, RequestID: rq.RequestID, ChargeRequestID: rq.ChargeRequestID,
 		}}, nil
 	}
 	return &entity.CreateRefundResponse{
@@ -167,7 +167,7 @@ func mapError(err error, op string) error {
 	case errors.Is(err, repository.ErrNotFound) && op == "refund":
 		return ErrChargeNotFound
 	case errors.Is(err, repository.ErrNotFound):
-		return ErrServiceNotFound
+		return ErrProductNotFound
 	}
 	return fmt.Errorf("%s: %w", op, err)
 }

@@ -55,16 +55,16 @@ type (
 		CreateRootToken() (string, error)
 		// ValidateRootToken checks a root session.
 		ValidateRootToken(token string) error
-		// CreateViewToken signs a token that lets one user of a service
+		// CreateViewToken signs a token that lets one user of a product
 		// read their own credits, and returns it with its expiry.
 		CreateViewToken(v Viewer) (string, time.Time, error)
 		// ValidateViewToken returns the user a view token was issued for.
 		ValidateViewToken(tok string) (Viewer, error)
 	}
 
-	// Viewer is the user of a service a view token was issued for.
+	// Viewer is the user of a product a view token was issued for.
 	Viewer struct {
-		ServiceID int64
+		ProductID int64
 		OrgID     string
 		UserID    string
 	}
@@ -87,7 +87,7 @@ type (
 
 	viewClaims struct {
 		jwt.RegisteredClaims
-		ServiceID int64  `json:"svc"`
+		ProductID int64  `json:"prd"`
 		OrgID     string `json:"org"`
 	}
 )
@@ -182,7 +182,7 @@ func (s *service) CreateViewToken(v Viewer) (string, time.Time, error) {
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(exp),
 		},
-		ServiceID: v.ServiceID,
+		ProductID: v.ProductID,
 		OrgID:     v.OrgID,
 	})
 	return tok, exp, err
@@ -193,10 +193,10 @@ func (s *service) ValidateViewToken(token string) (Viewer, error) {
 	if err := s.parse(token, &claims, _viewAudience); err != nil {
 		return Viewer{}, err
 	}
-	if claims.Subject == "" || claims.OrgID == "" || claims.ServiceID == 0 {
+	if claims.Subject == "" || claims.OrgID == "" || claims.ProductID == 0 {
 		return Viewer{}, ErrInvalidToken
 	}
-	return Viewer{ServiceID: claims.ServiceID, OrgID: claims.OrgID, UserID: claims.Subject}, nil
+	return Viewer{ProductID: claims.ProductID, OrgID: claims.OrgID, UserID: claims.Subject}, nil
 }
 
 func (s *service) sign(claims jwt.Claims) (string, error) {

@@ -34,9 +34,9 @@ type (
 		// grants allow it: from the plans' windows while every limit has
 		// room, then from the user's unexpired grants, oldest first. It stores the outcome as a spend or refusal
 		// entry with e's RequestID; when that request was charged before,
-		// it returns that entry instead. While the service's switch is off
+		// it returns that entry instead. While the product's switch is off
 		// it stores nothing and returns Limited false. It returns
-		// ErrNotFound for an unknown service and ErrRequestConflict for a
+		// ErrNotFound for an unknown product and ErrRequestConflict for a
 		// reused request ID.
 		Charge(ctx context.Context, e model.LedgerEntry, nextID func() int64) (ChargeResult, error)
 		// Refund gives the spend of chargeRequestID back to the windows and
@@ -44,16 +44,16 @@ type (
 		// requestID; a retry returns that entry, and so does refunding the
 		// spend again with another request ID. Windows that reset and
 		// buckets that expired by then get nothing back. It
-		// returns ErrNotFound for an unknown service or charge (except
+		// returns ErrNotFound for an unknown product or charge (except
 		// while the switch is off, when an unknown charge is a no-op),
 		// ErrNotCharged for a refused charge and ErrRequestConflict for a
 		// request ID used by another request.
-		Refund(ctx context.Context, serviceID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (RefundResult, error)
+		Refund(ctx context.Context, productID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (RefundResult, error)
 	}
 
 	// ChargeResult is a charge's spend or refusal entry.
 	ChargeResult struct {
-		// Limited is false while the service's switch is off: nothing was
+		// Limited is false while the product's switch is off: nothing was
 		// spent or stored.
 		Limited bool
 		Entry   model.LedgerEntry
@@ -64,7 +64,7 @@ type (
 
 	// RefundResult is a charge's refund entry.
 	RefundResult struct {
-		// Limited is false for an unknown charge while the service's
+		// Limited is false for an unknown charge while the product's
 		// switch is off.
 		Limited bool
 		Refund  model.LedgerEntry
@@ -83,16 +83,16 @@ func NewChargeRepository(db *gorm.DB) ChargeRepository {
 func (r *chargeRepository) Charge(ctx context.Context, e model.LedgerEntry, nextID func() int64) (ChargeResult, error) {
 	var rs ChargeResult
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		s, err := lockService(tx, e.ServiceID)
+		s, err := lockProduct(tx, e.ProductID)
 		if err != nil || !s.Enabled {
 			return err
 		}
 		rs.Limited = true
-		prev, err := findRequest(tx, e.ServiceID, *e.RequestID)
+		prev, err := findRequest(tx, e.ProductID, *e.RequestID)
 		if err == nil {
 			// A refusal entry keeps no credits to compare.
 			if prev.EntryType != model.EntryTypeSpend && prev.EntryType != model.EntryTypeRefusal ||
-				prev.OrgMappingID != OrgMappingID(e.ServiceID, e.OrgID) || prev.UserMappingID != UserMappingID(e.ServiceID, e.OrgID, e.UserID) ||
+				prev.OrgMappingID != OrgMappingID(e.ProductID, e.OrgID) || prev.UserMappingID != UserMappingID(e.ProductID, e.OrgID, e.UserID) ||
 				prev.EntryType == model.EntryTypeSpend && prev.Amount != e.Amount {
 				return ErrRequestConflict
 			}
@@ -104,13 +104,13 @@ func (r *chargeRepository) Charge(ctx context.Context, e model.LedgerEntry, next
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return err
 		}
-		if e.OrgMappingID, e.UserMappingID, err = mapUser(tx, nextID, e.ServiceID, e.OrgID, e.UserID); err != nil {
+		if e.OrgMappingID, e.UserMappingID, err = mapUser(tx, nextID, e.ProductID, e.OrgID, e.UserID); err != nil {
 			return err
 		}
-		if e.OperationMappingID, err = mapOperation(tx, nextID, e.ServiceID, e.Operation); err != nil {
+		if e.OperationMappingID, err = mapOperation(tx, nextID, e.ProductID, e.Operation); err != nil {
 			return err
 		}
-		l := ledger{tx: tx, service: s, subject: e, nextID: nextID}
+		l := ledger{tx: tx, product: s, subject: e, nextID: nextID}
 		if rs.Entry, err = l.spend(-e.Amount); err != nil {
 			return err
 		}
@@ -123,14 +123,14 @@ func (r *chargeRepository) Charge(ctx context.Context, e model.LedgerEntry, next
 	return rs, nil
 }
 
-func (r *chargeRepository) Refund(ctx context.Context, serviceID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (RefundResult, error) {
+func (r *chargeRepository) Refund(ctx context.Context, productID int64, requestID, chargeRequestID string, at time.Time, nextID func() int64) (RefundResult, error) {
 	var rs RefundResult
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		s, err := lockService(tx, serviceID)
+		s, err := lockProduct(tx, productID)
 		if err != nil {
 			return err
 		}
-		c, err := findRequest(tx, serviceID, chargeRequestID)
+		c, err := findRequest(tx, productID, chargeRequestID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			if !s.Enabled {
 				return nil
@@ -148,15 +148,15 @@ func (r *chargeRepository) Refund(ctx context.Context, serviceID int64, requestI
 		default:
 			return ErrNotFound
 		}
-		ms, err := externalIDs(tx, c.ServiceID, []int64{c.UserMappingID})
+		ms, err := externalIDs(tx, c.ProductID, []int64{c.UserMappingID})
 		if err != nil {
 			return err
 		}
 		c.OrgID, c.UserID = ms[c.UserMappingID].OrgID, ms[c.UserMappingID].UserID
-		if c.Operation, err = operationName(tx, c.ServiceID, c.OperationMappingID); err != nil {
+		if c.Operation, err = operationName(tx, c.ProductID, c.OperationMappingID); err != nil {
 			return err
 		}
-		rs.Refund, err = findRequest(tx, serviceID, requestID)
+		rs.Refund, err = findRequest(tx, productID, requestID)
 		switch {
 		case err == nil:
 			if rs.Refund.RefundOf == nil || *rs.Refund.RefundOf != c.ID {
@@ -167,7 +167,7 @@ func (r *chargeRepository) Refund(ctx context.Context, serviceID int64, requestI
 		default:
 			err = tx.Where("refund_of = ?", c.ID).First(&rs.Refund).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				l := ledger{tx: tx, service: s, subject: c, nextID: nextID}
+				l := ledger{tx: tx, product: s, subject: c, nextID: nextID}
 				rs.Refund, err = l.refund(c.ID, -c.Amount, requestID, at)
 				return err
 			}
@@ -184,21 +184,21 @@ func (r *chargeRepository) Refund(ctx context.Context, serviceID int64, requestI
 	return rs, nil
 }
 
-// findRequest finds the service's ledger entry of requestID.
-func findRequest(tx *gorm.DB, serviceID int64, requestID string) (model.LedgerEntry, error) {
+// findRequest finds the product's ledger entry of requestID.
+func findRequest(tx *gorm.DB, productID int64, requestID string) (model.LedgerEntry, error) {
 	var e model.LedgerEntry
-	err := tx.Where("service_id = ? AND request_id = ?", serviceID, requestID).First(&e).Error
+	err := tx.Where("product_id = ? AND request_id = ?", productID, requestID).First(&e).Error
 	return e, err
 }
 
-// lockService reads the service and locks its row until the transaction
-// ends, which serializes the service's balance changes: concurrent charges
+// lockProduct reads the product and locks its row until the transaction
+// ends, which serializes the product's balance changes: concurrent charges
 // can't overspend, and each ledger entry's balance follows the one before.
-func lockService(tx *gorm.DB, id int64) (model.Service, error) {
-	var s model.Service
+func lockProduct(tx *gorm.DB, id int64) (model.Product, error) {
+	var s model.Product
 	err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).First(&s, id).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return model.Service{}, ErrNotFound
+		return model.Product{}, ErrNotFound
 	}
 	return s, err
 }
@@ -218,11 +218,11 @@ func renewsAt(tx *gorm.DB, e model.LedgerEntry) (*time.Time, error) {
 }
 
 // ledger changes one user's windows and buckets inside a transaction that
-// holds the service lock, writing a ledger entry for every change. subject
+// holds the product lock, writing a ledger entry for every change. subject
 // holds the user, the operation and, for a charge, the request.
 type ledger struct {
 	tx      *gorm.DB
-	service model.Service
+	product model.Product
 	subject model.LedgerEntry
 	nextID  func() int64
 }
@@ -347,7 +347,7 @@ func (l *ledger) refund(spendID, credits int64, requestID string, at time.Time) 
 	}
 	s := l.subject
 	return l.write(model.LedgerEntry{
-		ID: l.nextID(), CreatedAt: at, ServiceID: s.ServiceID, OrgMappingID: s.OrgMappingID, UserMappingID: s.UserMappingID,
+		ID: l.nextID(), CreatedAt: at, ProductID: s.ProductID, OrgMappingID: s.OrgMappingID, UserMappingID: s.UserMappingID,
 		OrgID: s.OrgID, UserID: s.UserID, EntryType: model.EntryTypeRefund, RequestID: &requestID, RefundOf: &spendID,
 		Amount: back + planBack, AvailableAfter: room.available(balance), OperationMappingID: s.OperationMappingID, Operation: s.Operation,
 	})
@@ -398,7 +398,7 @@ func (r planRoom) available(grants int64) *int64 {
 // stores the windows that have no row at at yet, so a spend can count
 // against them.
 func (l *ledger) room(at time.Time, create bool) (planRoom, error) {
-	plans, err := subjectPlans(l.tx, l.service, l.subject.OrgMappingID, l.subject.UserMappingID)
+	plans, err := subjectPlans(l.tx, l.product, l.subject.OrgMappingID, l.subject.UserMappingID)
 	if err != nil || plans.User == nil {
 		return planRoom{}, err
 	}
@@ -409,7 +409,7 @@ func (l *ledger) room(at time.Time, create bool) (planRoom, error) {
 		return r, nil
 	}
 	for i, lim := range limits {
-		w, err := currentWindow(l.tx, l.subject.ServiceID, l.subject.OrgMappingID, l.subject.UserMappingID, lim, at)
+		w, err := currentWindow(l.tx, l.subject.ProductID, l.subject.OrgMappingID, l.subject.UserMappingID, lim, at)
 		if err != nil {
 			return planRoom{}, err
 		}
@@ -432,16 +432,16 @@ func (l *ledger) room(at time.Time, create bool) (planRoom, error) {
 // currentWindow returns the window of lim open at at for a user of an
 // org, by their mapping IDs, or one without an ID when it has no row: a
 // fixed window with its bounds, a session with zero times.
-func currentWindow(q *gorm.DB, serviceID, org, user int64, lim model.PlanLimit, at time.Time) (model.WindowUsage, error) {
+func currentWindow(q *gorm.DB, productID, org, user int64, lim model.PlanLimit, at time.Time) (model.WindowUsage, error) {
 	if lim.LimitScope == model.LimitScopeOrg {
 		user = 0
 	}
 	w := model.WindowUsage{
-		ServiceID: serviceID, OrgMappingID: org, UserMappingID: user,
+		ProductID: productID, OrgMappingID: org, UserMappingID: user,
 		WindowType: lim.WindowType, PeriodUnit: lim.PeriodUnit, PeriodCount: lim.PeriodCount,
 	}
-	err := q.Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND window_type = ? AND period_unit = ? AND period_count = ? AND started_at <= ? AND resets_at > ?",
-		serviceID, org, user, lim.WindowType, lim.PeriodUnit, lim.PeriodCount, at, at).
+	err := q.Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND window_type = ? AND period_unit = ? AND period_count = ? AND started_at <= ? AND resets_at > ?",
+		productID, org, user, lim.WindowType, lim.PeriodUnit, lim.PeriodCount, at, at).
 		Order("started_at DESC").First(&w).Error
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return w, err
@@ -452,13 +452,13 @@ func currentWindow(q *gorm.DB, serviceID, org, user int64, lim model.PlanLimit, 
 	return w, nil
 }
 
-// write stores e, by the service, with the user's balance after it.
+// write stores e, by the product, with the user's balance after it.
 func (l *ledger) write(e model.LedgerEntry) (model.LedgerEntry, error) {
 	balance, err := l.balance(e.CreatedAt)
 	if err != nil {
 		return model.LedgerEntry{}, err
 	}
-	e.BalanceAfter, e.ActorType = balance, model.ActorTypeService
+	e.BalanceAfter, e.ActorType = balance, model.ActorTypeProduct
 	if err := l.tx.Create(&e).Error; err != nil {
 		return model.LedgerEntry{}, err
 	}
@@ -475,5 +475,5 @@ func (l *ledger) balance(at time.Time) (int64, error) {
 
 // where narrows q to the user's rows.
 func (l *ledger) where(q *gorm.DB) *gorm.DB {
-	return q.Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", l.subject.ServiceID, l.subject.OrgMappingID, l.subject.UserMappingID)
+	return q.Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", l.subject.ProductID, l.subject.OrgMappingID, l.subject.UserMappingID)
 }

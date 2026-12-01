@@ -42,7 +42,7 @@ type (
 		RequestID string `json:"requestId"`
 		// Charged is true when the operation may go ahead.
 		Charged bool `json:"charged"`
-		// Limited is false while the service's credit limiting is off:
+		// Limited is false while the product's credit limiting is off:
 		// the charge is allowed and nothing is recorded.
 		Limited bool `json:"limited"`
 		// Reason is why the charge was refused: ReasonOrgLimit,
@@ -75,12 +75,12 @@ type (
 		Available *int64 `json:"available,omitempty"`
 	}
 
-	// Balance is one user's credits in the service.
+	// Balance is one user's credits in the product.
 	Balance struct {
-		Service string `json:"service"`
+		Product string `json:"product"`
 		Org     string `json:"org"`
 		User    string `json:"user"`
-		// Limited is false while the service's credit limiting is off.
+		// Limited is false while the product's credit limiting is off.
 		Limited bool `json:"limited"`
 		// Balance is the user's unexpired grant credits, as the ledger
 		// counts them.
@@ -128,7 +128,7 @@ type (
 		ExpiresAt time.Time `json:"expiresAt"`
 	}
 
-	// LedgerRequest selects a page of the service's ledger.
+	// LedgerRequest selects a page of the product's ledger.
 	LedgerRequest struct {
 		// Org and User narrow the ledger; User needs Org.
 		Org  string
@@ -149,7 +149,7 @@ type (
 	// LedgerEntry is one change to a user's balance.
 	LedgerEntry struct {
 		ID           string    `json:"id"`
-		Service      string    `json:"service"`
+		Product      string    `json:"product"`
 		Org          string    `json:"org"`
 		User         string    `json:"user"`
 		Kind         string    `json:"kind"`
@@ -216,7 +216,7 @@ func (c *Client) Balance(ctx context.Context, org, user string) (*Balance, error
 	return &rs, nil
 }
 
-// Ledger reads a page of the service's ledger, newest first.
+// Ledger reads a page of the product's ledger, newest first.
 func (c *Client) Ledger(ctx context.Context, rq LedgerRequest) (*LedgerPage, error) {
 	q := url.Values{}
 	for k, v := range map[string]string{"org": rq.Org, "user": rq.User, "cursor": rq.Cursor} {

@@ -17,23 +17,23 @@ import (
 )
 
 type (
-	// UsageRepository reads what a service's orgs and users spent, for the
+	// UsageRepository reads what a product's orgs and users spent, for the
 	// admin screens.
 	UsageRepository interface {
 		// ListOrgUsage returns every org of s that is on a plan of its own
 		// or has a window open at at, its own or a user's, ordered by org.
-		ListOrgUsage(ctx context.Context, s model.Service, at time.Time) ([]OrgUsage, error)
+		ListOrgUsage(ctx context.Context, s model.Product, at time.Time) ([]OrgUsage, error)
 		// ListUserUsage returns up to limit users of s that are on a plan
 		// of their own, have a window open at at or unexpired grants,
 		// ordered by org and user. A non-empty orgID keeps that org's
 		// users only.
-		ListUserUsage(ctx context.Context, s model.Service, orgID string, at time.Time, limit int) ([]UserUsage, error)
+		ListUserUsage(ctx context.Context, s model.Product, orgID string, at time.Time, limit int) ([]UserUsage, error)
 	}
 
 	// OrgUsage is an org's plan and its org windows.
 	OrgUsage struct {
 		OrgID string
-		// Plan is the org's plan, or the service's default; nil for none.
+		// Plan is the org's plan, or the product's default; nil for none.
 		Plan *model.Plan
 		// Custom is whether the admin put the org on its plan.
 		Custom bool
@@ -66,12 +66,12 @@ func NewUsageRepository(db *gorm.DB) UsageRepository {
 	return &usageRepository{db: db}
 }
 
-func (r *usageRepository) ListOrgUsage(ctx context.Context, s model.Service, at time.Time) ([]OrgUsage, error) {
+func (r *usageRepository) ListOrgUsage(ctx context.Context, s model.Product, at time.Time) ([]OrgUsage, error) {
 	var orgs []OrgUsage
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var ids []int64
-		if err := tx.Raw(`SELECT org_mapping_id FROM plan_assignments WHERE service_id = ? AND user_mapping_id = 0
-			UNION SELECT org_mapping_id FROM window_usages WHERE service_id = ? AND started_at <= ? AND resets_at > ?`,
+		if err := tx.Raw(`SELECT org_mapping_id FROM plan_assignments WHERE product_id = ? AND user_mapping_id = 0
+			UNION SELECT org_mapping_id FROM window_usages WHERE product_id = ? AND started_at <= ? AND resets_at > ?`,
 			s.ID, s.ID, at, at).Scan(&ids).Error; err != nil {
 			return err
 		}
@@ -104,7 +104,7 @@ func (r *usageRepository) ListOrgUsage(ctx context.Context, s model.Service, at 
 	return orgs, nil
 }
 
-func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Service, orgID string, at time.Time, limit int) ([]UserUsage, error) {
+func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Product, orgID string, at time.Time, limit int) ([]UserUsage, error) {
 	var users []UserUsage
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		orgFilter, args := "", []any{s.ID, s.ID, at, at, s.ID, at}
@@ -120,10 +120,10 @@ func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Service, or
 			UserID        string
 		}
 		if err := tx.Raw(`SELECT u.org_mapping_id, u.user_mapping_id, m.org_id, m.user_id FROM (
-				SELECT org_mapping_id, user_mapping_id FROM plan_assignments WHERE service_id = ? AND user_mapping_id <> 0`+orgFilter+`
-				UNION SELECT org_mapping_id, user_mapping_id FROM window_usages WHERE service_id = ? AND user_mapping_id <> 0 AND started_at <= ? AND resets_at > ?`+orgFilter+`
-				UNION SELECT org_mapping_id, user_mapping_id FROM credit_buckets WHERE service_id = ? AND expires_at > ? AND remaining > 0`+orgFilter+`
-			) u JOIN external_id_mappings m ON m.service_id = ? AND m.mapping_id = u.user_mapping_id AND m.user_id <> ''
+				SELECT org_mapping_id, user_mapping_id FROM plan_assignments WHERE product_id = ? AND user_mapping_id <> 0`+orgFilter+`
+				UNION SELECT org_mapping_id, user_mapping_id FROM window_usages WHERE product_id = ? AND user_mapping_id <> 0 AND started_at <= ? AND resets_at > ?`+orgFilter+`
+				UNION SELECT org_mapping_id, user_mapping_id FROM credit_buckets WHERE product_id = ? AND expires_at > ? AND remaining > 0`+orgFilter+`
+			) u JOIN external_id_mappings m ON m.product_id = ? AND m.mapping_id = u.user_mapping_id AND m.user_id <> ''
 			ORDER BY m.org_id, m.user_id LIMIT ?`, append(args, s.ID, limit)...).Scan(&subjects).Error; err != nil {
 			return err
 		}
@@ -143,7 +143,7 @@ func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Service, or
 			}
 			u := UserUsage{OrgID: sub.OrgID, UserID: sub.UserID, Plan: sp.User, Custom: custom, Windows: windows}
 			if err := tx.Model(&model.CreditBucket{}).
-				Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?", s.ID, sub.OrgMappingID, sub.UserMappingID, at).
+				Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?", s.ID, sub.OrgMappingID, sub.UserMappingID, at).
 				Select("COALESCE(SUM(remaining), 0)").Scan(&u.Grants).Error; err != nil {
 				return err
 			}
@@ -159,12 +159,12 @@ func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Service, or
 
 // assignedPlans reads the plans of an org, or of a user of it when user is
 // not 0, and whether the admin put that org or user on its own plan.
-func assignedPlans(q *gorm.DB, s model.Service, org, user int64) (SubjectPlans, bool, error) {
+func assignedPlans(q *gorm.DB, s model.Product, org, user int64) (SubjectPlans, bool, error) {
 	sp, err := subjectPlans(q, s, org, user)
 	if err != nil {
 		return SubjectPlans{}, false, err
 	}
 	var n int64
-	err = q.Model(&model.PlanAssignment{}).Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", s.ID, org, user).Count(&n).Error
+	err = q.Model(&model.PlanAssignment{}).Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", s.ID, org, user).Count(&n).Error
 	return sp, n > 0, err
 }

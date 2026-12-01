@@ -13,7 +13,7 @@ info:
     Authenticate API calls from the web app with the
     `topupsh_tracker_session` cookie. Root-only setup routes take the
     `topupsh_tracker_root` cookie set by `POST /api/v1/setup/login`; the
-    same root session manages services' API keys and credit settings. Services call the API
+    same root session manages products' API keys and credit settings. Products call the API
     with their own key in `Authorization: Bearer <key>`.
 
     Errors are JSON `{"error": "<message>"}`.
@@ -30,10 +30,10 @@ tags:
     description: Web app sign-in with Google, GitHub or a custom OpenID Connect provider.
   - name: Setup
     description: Root-only server settings.
-  - name: Services
-    description: Root-only management of the API keys services call the API with.
+  - name: Products
+    description: Root-only management of the API keys products call the API with.
   - name: Credits
-    description: Root-only credit settings (the per-service switch, org and user limits, and grants).
+    description: Root-only credit settings (the per-product switch, org and user limits, and grants).
   - name: Static
     description: Static assets.
 security:
@@ -154,50 +154,50 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services:
+  /api/v1/products:
     get:
-      tags: [Services]
-      operationId: listServices
-      summary: List the services
+      tags: [Products]
+      operationId: listProducts
+      summary: List the products
       description: |
-        Every service, ordered by name, with its credit switch, its default
+        Every product, ordered by name, with its credit switch, its default
         limits and its API keys (newest first, revoked ones included; never
         the keys themselves).
       security:
         - root: []
       responses:
         "200":
-          description: The services.
+          description: The products.
           content:
             application/json:
               schema:
                 type: object
-                required: [services]
+                required: [products]
                 properties:
-                  services:
+                  products:
                     type: array
                     items:
-                      $ref: "#/components/schemas/ServiceDetail"
+                      $ref: "#/components/schemas/ProductDetail"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/keys:
+  /api/v1/products/{product}/keys:
     post:
-      tags: [Services]
-      operationId: createServiceApiKey
-      summary: Create a service API key
+      tags: [Products]
+      operationId: createProductApiKey
+      summary: Create a product API key
       description: |
-        Issues a new API key for the service, creating the service
+        Issues a new API key for the product, creating the product
         (with credit limiting disabled) when it is new. The key is in the
-        response only this once; only its hash is stored. The service's
+        response only this once; only its hash is stored. The product's
         other keys keep working: rotate a key by creating a new one and
         revoking the old one once every caller has switched.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
       responses:
         "201":
           description: The new key.
@@ -208,7 +208,7 @@ paths:
                 required: [apiKey, key]
                 properties:
                   apiKey:
-                    $ref: "#/components/schemas/ServiceApiKey"
+                    $ref: "#/components/schemas/ProductApiKey"
                   key:
                     type: string
                     description: The key itself, shown only once.
@@ -220,18 +220,18 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/keys/{id}:
+  /api/v1/products/{product}/keys/{id}:
     delete:
-      tags: [Services]
-      operationId: revokeServiceApiKey
-      summary: Revoke a service API key
+      tags: [Products]
+      operationId: revokeProductApiKey
+      summary: Revoke a product API key
       description: |
         The key stops authenticating at once. Revoking a revoked key
         succeeds.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
         - name: id
           in: path
           required: true
@@ -250,18 +250,18 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/enabled:
+  /api/v1/products/{product}/enabled:
     put:
       tags: [Credits]
-      operationId: setServiceEnabled
-      summary: Switch credit limiting on or off for a service
+      operationId: setProductEnabled
+      summary: Switch credit limiting on or off for a product
       description: |
-        Credit limiting is off for a new service. While it is off nothing
+        Credit limiting is off for a new product. While it is off nothing
         is charged or recorded.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
       requestBody:
         required: true
         content:
@@ -274,11 +274,11 @@ paths:
                   type: boolean
       responses:
         "200":
-          description: The service after the switch.
+          description: The product after the switch.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreditService"
+                $ref: "#/components/schemas/CreditProduct"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -288,19 +288,19 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/defaults:
+  /api/v1/products/{product}/defaults:
     put:
       tags: [Credits]
-      operationId: setServiceDefaults
-      summary: Set a service's default plan
+      operationId: setProductDefaults
+      summary: Set a product's default plan
       description: |
-        The default plan applies to every org of the service that is on
-        no plan of its own, and to its users. A new service has no
+        The default plan applies to every org of the product that is on
+        no plan of its own, and to its users. A new product has no
         default plan, so its orgs can spend only their grants.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
       requestBody:
         required: true
         content:
@@ -310,17 +310,17 @@ paths:
               properties:
                 plan:
                   type: [string, "null"]
-                  description: The name of one of the service's plans; omitted or null for none.
+                  description: The name of one of the product's plans; omitted or null for none.
       responses:
         "200":
-          description: The service's default plan.
+          description: The product's default plan.
           content:
             application/json:
               schema:
                 type: object
-                required: [service, defaultPlan]
+                required: [product, defaultPlan]
                 properties:
-                  service:
+                  product:
                     type: string
                   defaultPlan:
                     type: [string, "null"]
@@ -329,7 +329,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: The service or the plan does not exist.
+          description: The product or the plan does not exist.
           content:
             application/json:
               schema:
@@ -337,16 +337,16 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/plans:
+  /api/v1/products/{product}/plans:
     get:
       tags: [Credits]
       operationId: listPlans
-      summary: List a service's plans
-      description: The service's plans, ordered by name, with their limits.
+      summary: List a product's plans
+      description: The product's plans, ordered by name, with their limits.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
       responses:
         "200":
           description: The plans.
@@ -354,9 +354,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [service, plans]
+                required: [product, plans]
                 properties:
-                  service:
+                  product:
                     type: string
                   plans:
                     type: array
@@ -369,7 +369,7 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/plans/{plan}:
+  /api/v1/products/{product}/plans/{plan}:
     put:
       tags: [Credits]
       operationId: savePlan
@@ -384,7 +384,7 @@ paths:
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
         - $ref: "#/components/parameters/Plan"
       requestBody:
         required: true
@@ -412,9 +412,9 @@ paths:
               schema:
                 allOf:
                   - type: object
-                    required: [service]
+                    required: [product]
                     properties:
-                      service:
+                      product:
                         type: string
                   - $ref: "#/components/schemas/Plan"
         "400":
@@ -429,11 +429,11 @@ paths:
       tags: [Credits]
       operationId: deletePlan
       summary: Delete a plan
-      description: A plan that is the service's default or that an org or user is on can't be deleted.
+      description: A plan that is the product's default or that an org or user is on can't be deleted.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
         - $ref: "#/components/parameters/Plan"
       responses:
         "204":
@@ -441,7 +441,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: The service or the plan does not exist.
+          description: The product or the plan does not exist.
           content:
             application/json:
               schema:
@@ -455,18 +455,18 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/orgs:
+  /api/v1/products/{product}/orgs:
     get:
       tags: [Credits]
       operationId: listOrgUsage
-      summary: List a service's orgs and their usage
+      summary: List a product's orgs and their usage
       description: |
         The orgs on a plan of their own or with an org window open now,
         ordered by org, with their plan and its org windows.
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
       responses:
         "200":
           description: The orgs.
@@ -474,9 +474,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [service, orgs]
+                required: [product, orgs]
                 properties:
-                  service:
+                  product:
                     type: string
                   orgs:
                     type: array
@@ -489,11 +489,11 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
-  /api/v1/services/{service}/users:
+  /api/v1/products/{product}/users:
     get:
       tags: [Credits]
       operationId: listUserUsage
-      summary: List a service's users and their usage
+      summary: List a product's users and their usage
       description: |
         Up to 500 users on a plan of their own, with a user window open
         now or with unexpired grants, ordered by org and user, with their
@@ -501,7 +501,7 @@ paths:
       security:
         - root: []
       parameters:
-        - $ref: "#/components/parameters/Service"
+        - $ref: "#/components/parameters/Product"
         - name: org
           in: query
           description: Only this org's users.
@@ -514,9 +514,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [service, users, truncated]
+                required: [product, users, truncated]
                 properties:
-                  service:
+                  product:
                     type: string
                   users:
                     type: array
@@ -540,10 +540,10 @@ paths:
       operationId: setOrgPlan
       summary: Put an org on a plan
       description: |
-        Puts the org on one of the service's plans. Its org limits apply
+        Puts the org on one of the product's plans. Its org limits apply
         to the whole org and its user limits to each user who has no plan
         of their own. A null plan takes the org off its plan, back to the
-        service's default.
+        product's default.
       security:
         - root: []
       parameters:
@@ -566,7 +566,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: The service or the plan does not exist.
+          description: The product or the plan does not exist.
           content:
             application/json:
               schema:
@@ -591,7 +591,7 @@ paths:
         - name: user
           in: path
           required: true
-          description: The service's own user ID, 1 to 64 characters.
+          description: The product's own user ID, 1 to 64 characters.
           schema:
             type: string
             maxLength: 64
@@ -613,7 +613,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: The service or the plan does not exist.
+          description: The product or the plan does not exist.
           content:
             application/json:
               schema:
@@ -639,13 +639,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [service, org, user, credits]
+              required: [product, org, user, credits]
               properties:
                 requestId:
                   type: string
                   maxLength: 32
-                  description: Unique per service; topup.sh makes one when it is missing.
-                service:
+                  description: Unique per product; topup.sh makes one when it is missing.
+                product:
                   type: string
                   example: mesher
                 org:
@@ -694,10 +694,10 @@ paths:
         works once a window is full. A user on no plan can spend only
         grants. A refused charge spends nothing. The request ID makes a retry
         safe, because a retry returns the original outcome, refused or
-        not. While the service's credit limiting is off, every charge
+        not. While the product's credit limiting is off, every charge
         succeeds with `limited` false and nothing is spent or recorded.
       security:
-        - serviceKey: []
+        - productKey: []
       requestBody:
         required: true
         content:
@@ -709,7 +709,7 @@ paths:
                 requestId:
                   type: string
                   maxLength: 32
-                  description: Unique per service across charges, refunds and grants; a retry reuses it.
+                  description: Unique per product across charges, refunds and grants; a retry reuses it.
                 org:
                   type: string
                   maxLength: 64
@@ -761,10 +761,10 @@ paths:
         `requestId`; a retry, or another refund of the same charge, returns
         the same refund. Credits whose bucket has expired since are not
         returned, nor are plan credits whose windows have all reset since.
-        While the service's credit limiting is off, refunding an
+        While the product's credit limiting is off, refunding an
         unknown charge succeeds with `limited` false.
       security:
-        - serviceKey: []
+        - productKey: []
       requestBody:
         required: true
         content:
@@ -776,7 +776,7 @@ paths:
                 requestId:
                   type: string
                   maxLength: 32
-                  description: The refund's own request ID, unique per service; a retry reuses it.
+                  description: The refund's own request ID, unique per product; a retry reuses it.
                 chargeRequestId:
                   type: string
                   maxLength: 32
@@ -810,13 +810,13 @@ paths:
       summary: Issue a view token for one user
       description: |
         Issues a signed token, valid for one hour, that lets one user of the
-        calling service read their own balance and ledger. The service
+        calling product read their own balance and ledger. The product
         vouches for its user, so the user needs no topup.sh account: the
-        service hands the token to the user's browser (e.g. in a link), which
+        product hands the token to the user's browser (e.g. in a link), which
         sends it as `Authorization: Bearer <token>` to `GET /api/v1/balances`
         and `GET /api/v1/ledger`.
       security:
-        - serviceKey: []
+        - productKey: []
       requestBody:
         required: true
         content:
@@ -851,21 +851,21 @@ paths:
       operationId: getBalance
       summary: Read one user's balance
       description: |
-        Returns one user's credits in one service: their plan, the windows
+        Returns one user's credits in one product: their plan, the windows
         that apply to them and what is used of each, the unexpired grants
         and what a charge can spend now. Reading changes nothing.
 
-        - With a service key, the service reads its own users; `org` and
-          `user` are required, and `service`, if given, must be its own.
-        - With the root session, `service`, `org` and `user` are required.
-        - With a view token, the service, org and user come from the token;
+        - With a product key, the product reads its own users; `org` and
+          `user` are required, and `product`, if given, must be its own.
+        - With the root session, `product`, `org` and `user` are required.
+        - With a view token, the product, org and user come from the token;
           naming any of them is a 400.
       security:
-        - serviceKey: []
+        - productKey: []
         - root: []
         - viewToken: []
       parameters:
-        - $ref: "#/components/parameters/ServiceQuery"
+        - $ref: "#/components/parameters/ProductQuery"
         - $ref: "#/components/parameters/OrgQuery"
         - $ref: "#/components/parameters/UserQuery"
       responses:
@@ -895,20 +895,20 @@ paths:
         Returns the ledger, newest first, a page at a time: pass the
         `nextCursor` of a page as `cursor` to read the next one.
 
-        - With a service key, only the service's own entries; `org` and
-          `user` filter them, and `service`, if given, must be its own.
-        - With the root session, every service's entries; `service`, `org`
+        - With a product key, only the product's own entries; `org` and
+          `user` filter them, and `product`, if given, must be its own.
+        - With the root session, every product's entries; `product`, `org`
           and `user` filter them.
-        - With a view token, the token's user's entries; naming a service,
+        - With a view token, the token's user's entries; naming a product,
           org or user is a 400.
 
         `user` needs `org`, since user IDs are only unique within an org.
       security:
-        - serviceKey: []
+        - productKey: []
         - root: []
         - viewToken: []
       parameters:
-        - $ref: "#/components/parameters/ServiceQuery"
+        - $ref: "#/components/parameters/ProductQuery"
         - $ref: "#/components/parameters/OrgQuery"
         - $ref: "#/components/parameters/UserQuery"
         - name: cursor
@@ -1053,19 +1053,19 @@ components:
       in: cookie
       name: topupsh_tracker_root
       description: The root session, set by `POST /api/v1/setup/login`.
-    serviceKey:
+    productKey:
       type: http
       scheme: bearer
       description: |
-        A service's API key from `POST /api/v1/services/{service}/keys`.
-        It identifies the service, so a service only reaches its own
+        A product's API key from `POST /api/v1/products/{product}/keys`.
+        It identifies the product, so a product only reaches its own
         credits.
     viewToken:
       type: http
       scheme: bearer
       description: |
         A token from `POST /api/v1/view-tokens`. It lets one user of one
-        service read their own credits for an hour.
+        product read their own credits for an hour.
 
   parameters:
     Provider:
@@ -1076,12 +1076,12 @@ components:
       schema:
         type: string
 
-    Service:
-      name: service
+    Product:
+      name: product
       in: path
       required: true
       description: |
-        The service name: 1 to 64 lowercase letters, digits or dashes,
+        The product name: 1 to 64 lowercase letters, digits or dashes,
         starting with a letter or digit, e.g. `mesher`.
       schema:
         type: string
@@ -1091,7 +1091,7 @@ components:
       name: plan
       in: path
       required: true
-      description: The plan name, unique in its service, e.g. `pro`.
+      description: The plan name, unique in its product, e.g. `pro`.
       schema:
         type: string
         pattern: "^[A-Za-z0-9._-]{1,64}$"
@@ -1100,21 +1100,21 @@ components:
       name: org
       in: path
       required: true
-      description: The service's own org ID, 1 to 64 characters.
+      description: The product's own org ID, 1 to 64 characters.
       schema:
         type: string
         maxLength: 64
 
-    ServiceQuery:
-      name: service
+    ProductQuery:
+      name: product
       in: query
-      description: A service name.
+      description: A product name.
       schema:
         type: string
     OrgQuery:
       name: org
       in: query
-      description: An org ID of the service.
+      description: An org ID of the product.
       schema:
         type: string
         maxLength: 64
@@ -1190,13 +1190,13 @@ components:
           type: string
           format: date-time
 
-    ServiceApiKey:
+    ProductApiKey:
       type: object
-      required: [id, service, prefix, createdAt]
+      required: [id, product, prefix, createdAt]
       properties:
         id:
           type: string
-        service:
+        product:
           type: string
         prefix:
           type: string
@@ -1209,7 +1209,7 @@ components:
           format: date-time
           description: Set once the key is revoked.
 
-    CreditService:
+    CreditProduct:
       type: object
       required: [name, enabled]
       properties:
@@ -1218,9 +1218,9 @@ components:
         enabled:
           type: boolean
 
-    ServiceDetail:
+    ProductDetail:
       allOf:
-        - $ref: "#/components/schemas/CreditService"
+        - $ref: "#/components/schemas/CreditProduct"
         - type: object
           required: [createdAt, apiKeys, defaultPlan, plans]
           properties:
@@ -1230,7 +1230,7 @@ components:
             apiKeys:
               type: array
               items:
-                $ref: "#/components/schemas/ServiceApiKey"
+                $ref: "#/components/schemas/ProductApiKey"
             defaultPlan:
               type: [string, "null"]
               description: The plan of orgs on none of their own; null for none.
@@ -1312,20 +1312,20 @@ components:
 
     AssignPlanRequest:
       type: object
-      required: [service]
+      required: [product]
       properties:
-        service:
+        product:
           type: string
           example: mesher
         plan:
           type: [string, "null"]
-          description: The name of one of the service's plans; omitted or null to take the org or user off its own plan.
+          description: The name of one of the product's plans; omitted or null to take the org or user off its own plan.
 
     PlanAssignment:
       type: object
-      required: [service, org, plan]
+      required: [product, org, plan]
       properties:
-        service:
+        product:
           type: string
         org:
           type: string
@@ -1347,7 +1347,7 @@ components:
           description: Null when the org is on no plan.
         custom:
           type: boolean
-          description: False when the service's default plan applies.
+          description: False when the product's default plan applies.
         windows:
           type: array
           description: The org limits of the org's plan.
@@ -1380,13 +1380,13 @@ components:
 
     Grant:
       type: object
-      required: [id, requestId, service, org, user, credits, remaining, createdAt, expiresAt, balanceAfter]
+      required: [id, requestId, product, org, user, credits, remaining, createdAt, expiresAt, balanceAfter]
       properties:
         id:
           type: string
         requestId:
           type: string
-        service:
+        product:
           type: string
         org:
           type: string
@@ -1419,7 +1419,7 @@ components:
           type: boolean
         limited:
           type: boolean
-          description: False while the service's credit limiting is off.
+          description: False while the product's credit limiting is off.
         reason:
           type: string
           enum: [org_limit, user_limit, no_plan]
@@ -1469,9 +1469,9 @@ components:
 
     Balance:
       type: object
-      required: [service, org, user, limited, balance, available, plan, windows, grants]
+      required: [product, org, user, limited, balance, available, plan, windows, grants]
       properties:
-        service:
+        product:
           type: string
         org:
           type: string
@@ -1479,7 +1479,7 @@ components:
           type: string
         limited:
           type: boolean
-          description: False while the service's credit limiting is off.
+          description: False while the product's credit limiting is off.
         balance:
           type: integer
           format: int64
@@ -1522,11 +1522,11 @@ components:
 
     LedgerEntry:
       type: object
-      required: [id, service, org, user, kind, amount, balanceAfter, actor, createdAt]
+      required: [id, product, org, user, kind, amount, balanceAfter, actor, createdAt]
       properties:
         id:
           type: string
-        service:
+        product:
           type: string
         org:
           type: string
@@ -1544,7 +1544,7 @@ components:
           format: int64
         actor:
           type: string
-          description: Who or what made the change, stored as an actor type; the service's name, `root` (the admin) or `scheduler` (the credit jobs).
+          description: Who or what made the change, stored as an actor type; the product's name, `root` (the admin) or `scheduler` (the credit jobs).
         operation:
           type: string
         createdAt:
@@ -1577,7 +1577,7 @@ components:
           format: uri
           description: |
             The user's balance page with the token in the fragment
-            (`<baseUrl>/balance#token=...`), for the service to link its
+            (`<baseUrl>/balance#token=...`), for the product to link its
             user to. Left out when the app has no base URL.
 
     Settings:

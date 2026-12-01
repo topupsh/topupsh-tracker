@@ -16,19 +16,19 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/model"
 )
 
-// newUsageDB returns a DB with the services mesher (1) and tmphost (2),
+// newUsageDB returns a DB with the products mesher (1) and tmphost (2),
 // and mesher's plans free (the default: 4 a month per user), team (100 a
 // month per org, 20 per 5h session per user) and max (50 a week per user):
 //   - o1 is on team; u1 spent 3 and holds a 5 credit grant, u2 spent 10;
 //     u4 is on max and spent nothing.
 //   - o2 is on the default; u3 spent 1 and holds an expired grant.
 //   - o3 is on team without usage; tmphost's windows are not mesher's.
-func newUsageDB(t *testing.T) (*gorm.DB, UsageRepository, model.Service) {
+func newUsageDB(t *testing.T) (*gorm.DB, UsageRepository, model.Product) {
 	t.Helper()
 	ctx := context.Background()
 	db, _ := newCreditDB(t)
-	enableService(t, db)
-	_, err := NewServiceRepository(db).FindOrCreateService(ctx, model.Service{ID: 2, Name: "tmphost"})
+	enableProduct(t, db)
+	_, err := NewProductRepository(db).FindOrCreateProduct(ctx, model.Product{ID: 2, Name: "tmphost"})
 	require.NoError(t, err)
 	savePlan(t, db, "free", userMonth(4))
 	setPlan(t, db, "team", orgMonth(100), userSession5h(20))
@@ -50,7 +50,7 @@ func newUsageDB(t *testing.T) (*gorm.DB, UsageRepository, model.Service) {
 		bucket(14, "o2", "u3", "grant", 9, 9, _readAt.AddDate(0, -1, 0), _readAt.Add(-time.Second)),
 	)
 	require.NoError(t, db.Create(&model.WindowUsage{
-		ID: 19, ServiceID: 2, OrgMappingID: 7, UserMappingID: 8, WindowType: model.WindowTypeFixed, PeriodUnit: model.PeriodUnitMonth, PeriodCount: 1,
+		ID: 19, ProductID: 2, OrgMappingID: 7, UserMappingID: 8, WindowType: model.WindowTypeFixed, PeriodUnit: model.PeriodUnitMonth, PeriodCount: 1,
 		StartedAt: _novStart, ResetsAt: _novStart.AddDate(0, 1, 0), Used: 3,
 	}).Error)
 	return db, NewUsageRepository(db), mesher
@@ -77,9 +77,9 @@ func TestUsageRepository_ListOrgUsage(t *testing.T) {
 	require.Len(t, orgs, 2, "next month only the orgs on their own plan are left")
 	assert.Zero(t, orgs[0].Windows[0].Usage.Used)
 
-	orgs, err = repo.ListOrgUsage(ctx, model.Service{ID: 3}, _readAt)
+	orgs, err = repo.ListOrgUsage(ctx, model.Product{ID: 3}, _readAt)
 	require.NoError(t, err)
-	assert.Empty(t, orgs, "a service without orgs")
+	assert.Empty(t, orgs, "a product without orgs")
 
 	mesher.DefaultPlanID = nil
 	orgs, err = repo.ListOrgUsage(ctx, mesher, _readAt)
@@ -128,14 +128,14 @@ func TestUsageRepository_DBErrors(t *testing.T) {
 	ctx := context.Background()
 	// Each call of the kind fails in turn, so every error return is
 	// reached.
-	listOrgs := func(r UsageRepository, s model.Service) error { _, err := r.ListOrgUsage(ctx, s, _readAt); return err }
-	listUsers := func(r UsageRepository, s model.Service) error {
+	listOrgs := func(r UsageRepository, s model.Product) error { _, err := r.ListOrgUsage(ctx, s, _readAt); return err }
+	listUsers := func(r UsageRepository, s model.Product) error {
 		_, err := r.ListUserUsage(ctx, s, "", _readAt, 10)
 		return err
 	}
 	for _, tc := range []struct {
 		kind string
-		call func(UsageRepository, model.Service) error
+		call func(UsageRepository, model.Product) error
 	}{
 		{"query", listOrgs}, {"row", listOrgs}, {"query", listUsers}, {"row", listUsers},
 	} {

@@ -13,7 +13,7 @@ import (
 	mapper "github.com/topupsh/topupsh-tracker/backend/internal/mapper/api"
 )
 
-// Charge handles the routes services charge and refund credits with.
+// Charge handles the routes products charge and refund credits with.
 type Charge struct {
 	controller chargectrl.Controller
 }
@@ -61,7 +61,7 @@ func (h *Charge) sendError(c fiber.Ctx, err error, msg string) error {
 		errors.Is(err, chargectrl.ErrInvalidOperation):
 		return sendError(c, fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, chargectrl.ErrChargeNotFound),
-		errors.Is(err, chargectrl.ErrServiceNotFound):
+		errors.Is(err, chargectrl.ErrProductNotFound):
 		return sendError(c, fiber.StatusNotFound, err.Error())
 	case errors.Is(err, chargectrl.ErrRequestConflict),
 		errors.Is(err, chargectrl.ErrNotCharged):

@@ -21,8 +21,8 @@ var _grantAt = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 
 func newCreditDB(t *testing.T) (*gorm.DB, CreditRepository) {
 	t.Helper()
-	db := newServiceDB(t)
-	_, err := NewServiceRepository(db).FindOrCreateService(context.Background(), model.Service{ID: 1, Name: "mesher"})
+	db := newProductDB(t)
+	_, err := NewProductRepository(db).FindOrCreateProduct(context.Background(), model.Product{ID: 1, Name: "mesher"})
 	require.NoError(t, err)
 	return db, NewCreditRepository(db)
 }
@@ -41,14 +41,14 @@ func failOn(t *testing.T, db *gorm.DB, table string, err error) {
 
 func grantBucket(id int64, credits int64, at time.Time) model.CreditBucket {
 	return model.CreditBucket{
-		ID: id, CreatedAt: at, ServiceID: 1, OrgID: "o1", UserID: "u1",
+		ID: id, CreatedAt: at, ProductID: 1, OrgID: "o1", UserID: "u1",
 		BucketType: model.BucketTypeGrant, Amount: credits, Remaining: credits, ExpiresAt: at.AddDate(0, 1, 0),
 	}
 }
 
 func grantEntry(id int64, credits int64, at time.Time) model.LedgerEntry {
 	return model.LedgerEntry{
-		ID: id, CreatedAt: at, ServiceID: 1, OrgID: "o1", UserID: "u1",
+		ID: id, CreatedAt: at, ProductID: 1, OrgID: "o1", UserID: "u1",
 		EntryType: model.EntryTypeGrant, Amount: credits, ActorType: model.ActorTypeAdmin,
 	}
 }
@@ -95,7 +95,7 @@ func TestCreditRepository_CreateGrant_RequestID(t *testing.T) {
 	assert.Equal(t, int64(1), n)
 
 	db, repo = newCreditDB(t)
-	failNth(t, db, "query", 2) // after the service lock
+	failNth(t, db, "query", 2) // after the product lock
 	_, _, err = repo.CreateGrant(ctx, grantBucket(3, 100, _grantAt), e, _mappingIDs)
 	assert.ErrorIs(t, err, errDB)
 }
@@ -104,10 +104,10 @@ func TestCreditRepository_CreateGrantRollsBack(t *testing.T) {
 	ctx := context.Background()
 	errBoom := errors.New("boom")
 
-	t.Run("unknown service", func(t *testing.T) {
+	t.Run("unknown product", func(t *testing.T) {
 		_, repo := newCreditDB(t)
 		b := grantBucket(3, 100, _grantAt)
-		b.ServiceID = 99
+		b.ProductID = 99
 		_, _, err := repo.CreateGrant(ctx, b, grantEntry(4, 100, _grantAt), _mappingIDs)
 		assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	})

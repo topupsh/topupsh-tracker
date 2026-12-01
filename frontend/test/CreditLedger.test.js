@@ -5,14 +5,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-vi.mock('../src/api', () => ({ listLedger: vi.fn(), listServices: vi.fn() }))
+vi.mock('../src/api', () => ({ listLedger: vi.fn(), listProducts: vi.fn() }))
 
 import CreditLedger from '../src/components/CreditLedger.vue'
-import { listLedger, listServices } from '../src/api'
+import { listLedger, listProducts } from '../src/api'
 
 const entry = (id, extra = {}) => ({
   id,
-  service: 'mesher',
+  product: 'mesher',
   org: 'acme',
   user: 'bob',
   kind: 'spend',
@@ -35,7 +35,7 @@ function deferred() {
 describe('CreditLedger', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    listServices.mockResolvedValue([{ name: 'mesher' }, { name: 'tmphost' }])
+    listProducts.mockResolvedValue([{ name: 'mesher' }, { name: 'tmphost' }])
   })
 
   it('lists entries, newest first, and loads more', async () => {
@@ -43,8 +43,8 @@ describe('CreditLedger', () => {
     const wrapper = mount(CreditLedger)
     expect(wrapper.find('[data-test="ledger-loading"]').exists()).toBe(true)
     await flushPromises()
-    expect(listLedger).toHaveBeenCalledWith({ service: '', org: '', user: '' })
-    expect(wrapper.findAll('[data-test="ledger-service"] option').map((o) => o.text())).toEqual(['All services', 'mesher', 'tmphost'])
+    expect(listLedger).toHaveBeenCalledWith({ product: '', org: '', user: '' })
+    expect(wrapper.findAll('[data-test="ledger-product"] option').map((o) => o.text())).toEqual(['All products', 'mesher', 'tmphost'])
 
     const spend = wrapper.find('[data-test="ledger-e3"]')
     expect(spend.text()).toContain('tool:fetch')
@@ -57,7 +57,7 @@ describe('CreditLedger', () => {
     const more = deferred()
     listLedger.mockReturnValueOnce(more.promise)
     await wrapper.find('[data-test="ledger-more"]').trigger('click')
-    expect(listLedger).toHaveBeenLastCalledWith({ service: '', org: '', user: '', cursor: 'e2' })
+    expect(listLedger).toHaveBeenLastCalledWith({ product: '', org: '', user: '', cursor: 'e2' })
     expect(wrapper.find('[data-test="ledger-more"]').attributes('disabled')).toBeDefined()
     more.resolve({ entries: [entry('e1', { kind: 'mystery' })] })
     await flushPromises()
@@ -65,25 +65,25 @@ describe('CreditLedger', () => {
     expect(wrapper.find('[data-test="ledger-more"]').exists()).toBe(false)
   })
 
-  it('filters by service, org and user', async () => {
+  it('filters by product, org and user', async () => {
     listLedger.mockResolvedValue({ entries: [] })
     const wrapper = mount(CreditLedger)
     await flushPromises()
     expect(wrapper.find('[data-test="ledger-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="ledger-user"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.find('[data-test="ledger-service"]').setValue('mesher')
+    await wrapper.find('[data-test="ledger-product"]').setValue('mesher')
     await wrapper.find('[data-test="ledger-org"]').setValue(' acme ')
     expect(wrapper.find('[data-test="ledger-user"]').attributes('disabled')).toBeUndefined()
     await wrapper.find('[data-test="ledger-user"]').setValue('bob ')
     await wrapper.find('[data-test="ledger-filters"]').trigger('submit')
     await flushPromises()
-    expect(listLedger).toHaveBeenLastCalledWith({ service: 'mesher', org: 'acme', user: 'bob' })
+    expect(listLedger).toHaveBeenLastCalledWith({ product: 'mesher', org: 'acme', user: 'bob' })
   })
 
   it('reports failed loads', async () => {
     const err = new Error('boom')
-    listServices.mockRejectedValueOnce(err)
+    listProducts.mockRejectedValueOnce(err)
     listLedger.mockRejectedValueOnce(err)
     const wrapper = mount(CreditLedger)
     await flushPromises()

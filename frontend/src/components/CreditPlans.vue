@@ -5,7 +5,7 @@
 -->
 
 <script setup>
-// A service's plans: each one's limits, a form to create a plan or change
+// A product's plans: each one's limits, a form to create a plan or change
 // one's limits, and deleting a plan nobody is on.
 import { onMounted, reactive, ref } from 'vue'
 import DeleteModal from './DeleteModal.vue'
@@ -13,7 +13,7 @@ import { deletePlan, listPlans, savePlan } from '../api'
 import { useToasts } from '../composables/useToasts'
 import { CARD, HEADING, INPUT, LABEL, MAX_LIMITS, PRIMARY, SECONDARY, SCOPES, UNITS, WINDOWS, limitLabel, parseCount } from '../utils/credits'
 
-const props = defineProps({ service: { type: String, required: true } })
+const props = defineProps({ product: { type: String, required: true } })
 const emit = defineEmits(['error'])
 
 const { notifyError, notifySuccess } = useToasts()
@@ -40,7 +40,7 @@ function blankLimit() {
 
 async function load() {
   try {
-    plans.value = await listPlans(props.service)
+    plans.value = await listPlans(props.product)
   } catch (err) {
     emit('error', err)
   } finally {
@@ -86,7 +86,7 @@ async function save() {
   if (!limits) return
   saving.value = true
   try {
-    await savePlan(props.service, name, limits)
+    await savePlan(props.product, name, limits)
     notifySuccess(`Saved the ${name} plan`)
     reset()
     await load()
@@ -101,7 +101,7 @@ async function confirmDelete() {
   const name = deleting.value
   removing.value = true
   try {
-    await deletePlan(props.service, name)
+    await deletePlan(props.product, name)
     notifySuccess(`Deleted the ${name} plan`)
     if (editing.value === name) reset()
     await load()
@@ -188,7 +188,7 @@ onMounted(load)
 
     <p v-if="loading" class="px-1 py-6 text-[10px] font-black text-gray-300 dark:text-zinc-500 animate-pulse" data-test="plans-loading">Loading...</p>
     <p v-else-if="plans.length === 0" :class="[CARD, 'px-4 py-6 text-xs text-gray-400 dark:text-zinc-500']" data-test="plans-empty">
-      No plans yet. Until an org is on one, directly or through the service's default plan, it can spend only grants.
+      No plans yet. Until an org is on one, directly or through the product's default plan, it can spend only grants.
     </p>
     <ul v-else :class="[CARD, 'divide-y divide-gray-100 dark:divide-zinc-800']">
       <li v-for="p in plans" :key="p.name" class="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3" :data-test="`plan-${p.name}`">
@@ -217,7 +217,7 @@ onMounted(load)
     <DeleteModal
       :open="deleting !== ''"
       title="Delete plan?"
-      :message="`${deleting} goes away for ${service}. A plan that is the default, or that an org or user is on, can't be deleted.`"
+      :message="`${deleting} goes away for ${product}. A plan that is the default, or that an org or user is on, can't be deleted.`"
       :busy="removing"
       @confirm="confirmDelete"
       @cancel="deleting = ''"

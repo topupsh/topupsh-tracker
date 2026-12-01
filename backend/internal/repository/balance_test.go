@@ -21,14 +21,14 @@ var _readAt = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 func newBalanceDB(t *testing.T) (*gorm.DB, BalanceRepository) {
 	t.Helper()
 	db, _ := newCreditDB(t)
-	_, err := NewServiceRepository(db).FindOrCreateService(context.Background(), model.Service{ID: 2, Name: "tmphost"})
+	_, err := NewProductRepository(db).FindOrCreateProduct(context.Background(), model.Product{ID: 2, Name: "tmphost"})
 	require.NoError(t, err)
 	return db, NewBalanceRepository(db)
 }
 
 func bucket(id int64, org, user, kind string, amount, remaining int64, createdAt, expiresAt time.Time) model.CreditBucket {
 	return model.CreditBucket{
-		ID: id, CreatedAt: createdAt, ServiceID: 1, OrgID: org, UserID: user,
+		ID: id, CreatedAt: createdAt, ProductID: 1, OrgID: org, UserID: user,
 		BucketType: _bucketTypes[kind], Amount: amount, Remaining: remaining, ExpiresAt: expiresAt,
 	}
 }
@@ -40,7 +40,7 @@ func TestBalanceRepository_GetBalance(t *testing.T) {
 		_, repo := newBalanceDB(t)
 		b, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
 		require.NoError(t, err)
-		assert.Equal(t, "mesher", b.Service.Name)
+		assert.Equal(t, "mesher", b.Product.Name)
 		assert.Equal(t, SubjectPlans{}, b.Plans)
 		assert.Empty(t, b.Windows)
 		assert.Empty(t, b.Buckets)
@@ -48,7 +48,7 @@ func TestBalanceRepository_GetBalance(t *testing.T) {
 
 	t.Run("plans, windows and buckets", func(t *testing.T) {
 		db, repo := newBalanceDB(t)
-		enableService(t, db)
+		enableProduct(t, db)
 		setPlan(t, db, "team", orgMonth(100), userSession5h(20))
 		charges := NewChargeRepository(db)
 		next := ids()
@@ -62,7 +62,7 @@ func TestBalanceRepository_GetBalance(t *testing.T) {
 			bucket(12, "o1", "u1", "grant", 3, 3, _readAt.AddDate(0, -1, -1), _readAt.Add(-time.Second)),                                                                               // expired
 			bucket(13, "o1", "u2", "grant", 5, 1, _readAt, _readAt.AddDate(0, 1, 0)),                                                                                                   // another user of the org
 			bucket(15, "o2", "u1", "grant", 5, 5, _readAt, _readAt.AddDate(0, 1, 0)),                                                                                                   // another org
-			model.CreditBucket{ID: 16, CreatedAt: _readAt, ServiceID: 2, OrgID: "o1", UserID: "u1", BucketType: model.BucketTypeGrant, Amount: 9, ExpiresAt: _readAt.AddDate(0, 1, 0)}, // another service
+			model.CreditBucket{ID: 16, CreatedAt: _readAt, ProductID: 2, OrgID: "o1", UserID: "u1", BucketType: model.BucketTypeGrant, Amount: 9, ExpiresAt: _readAt.AddDate(0, 1, 0)}, // another product
 		)
 
 		b, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
@@ -87,7 +87,7 @@ func TestBalanceRepository_GetBalance(t *testing.T) {
 		assert.True(t, b.Windows[1].Usage.ResetsAt.IsZero())
 	})
 
-	t.Run("unknown service", func(t *testing.T) {
+	t.Run("unknown product", func(t *testing.T) {
 		_, repo := newBalanceDB(t)
 		_, err := repo.GetBalance(ctx, 99, "o1", "u1", _readAt)
 		assert.ErrorIs(t, err, ErrNotFound)
@@ -113,12 +113,12 @@ func TestBalanceRepository_ListLedgerEntries(t *testing.T) {
 	ctx := context.Background()
 	db, repo := newBalanceDB(t)
 	entries := []model.LedgerEntry{
-		{ID: 1, CreatedAt: _readAt, ServiceID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 5, BalanceAfter: 5, ActorType: model.ActorTypeAdmin},
-		{ID: 2, CreatedAt: _readAt, ServiceID: 1, OrgID: "o1", UserID: "u2", EntryType: model.EntryTypeGrant, Amount: 3, BalanceAfter: 3, ActorType: model.ActorTypeAdmin},
-		{ID: 3, CreatedAt: _readAt, ServiceID: 2, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 4, BalanceAfter: 4, ActorType: model.ActorTypeAdmin},
-		{ID: 4, CreatedAt: _readAt, ServiceID: 1, OrgID: "o2", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 2, BalanceAfter: 2, ActorType: model.ActorTypeAdmin},
-		{ID: 5, CreatedAt: _readAt, ServiceID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeSpend, Amount: -1, BalanceAfter: 4, ActorType: model.ActorTypeService, Operation: "tool"},
-		{ID: 6, CreatedAt: _readAt, ServiceID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeRefusal, BalanceAfter: 4, ActorType: model.ActorTypeService, Operation: "tool"},
+		{ID: 1, CreatedAt: _readAt, ProductID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 5, BalanceAfter: 5, ActorType: model.ActorTypeAdmin},
+		{ID: 2, CreatedAt: _readAt, ProductID: 1, OrgID: "o1", UserID: "u2", EntryType: model.EntryTypeGrant, Amount: 3, BalanceAfter: 3, ActorType: model.ActorTypeAdmin},
+		{ID: 3, CreatedAt: _readAt, ProductID: 2, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 4, BalanceAfter: 4, ActorType: model.ActorTypeAdmin},
+		{ID: 4, CreatedAt: _readAt, ProductID: 1, OrgID: "o2", UserID: "u1", EntryType: model.EntryTypeGrant, Amount: 2, BalanceAfter: 2, ActorType: model.ActorTypeAdmin},
+		{ID: 5, CreatedAt: _readAt, ProductID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeSpend, Amount: -1, BalanceAfter: 4, ActorType: model.ActorTypeProduct, Operation: "tool"},
+		{ID: 6, CreatedAt: _readAt, ProductID: 1, OrgID: "o1", UserID: "u1", EntryType: model.EntryTypeRefusal, BalanceAfter: 4, ActorType: model.ActorTypeProduct, Operation: "tool"},
 	}
 	storeEntries(t, db, entries...)
 
@@ -133,17 +133,17 @@ func TestBalanceRepository_ListLedgerEntries(t *testing.T) {
 		return out
 	}
 	assert.Equal(t, []int64{5, 4, 3, 2, 1}, ids(LedgerFilter{Limit: 10}), "everything but refusals, newest first")
-	assert.Equal(t, []int64{5, 4, 2, 1}, ids(LedgerFilter{ServiceID: 1, Limit: 10}))
+	assert.Equal(t, []int64{5, 4, 2, 1}, ids(LedgerFilter{ProductID: 1, Limit: 10}))
 	assert.Equal(t, []int64{5, 3, 2, 1}, ids(LedgerFilter{OrgID: "o1", Limit: 10}))
-	assert.Equal(t, []int64{5, 1}, ids(LedgerFilter{ServiceID: 1, OrgID: "o1", UserID: "u1", Limit: 10}))
-	assert.Equal(t, []int64{5, 2, 1}, ids(LedgerFilter{ServiceID: 1, OrgID: "o1", Limit: 10}))
-	assert.Equal(t, []int64{5, 3, 1}, ids(LedgerFilter{OrgID: "o1", UserID: "u1", Limit: 10}), "the user in every service")
+	assert.Equal(t, []int64{5, 1}, ids(LedgerFilter{ProductID: 1, OrgID: "o1", UserID: "u1", Limit: 10}))
+	assert.Equal(t, []int64{5, 2, 1}, ids(LedgerFilter{ProductID: 1, OrgID: "o1", Limit: 10}))
+	assert.Equal(t, []int64{5, 3, 1}, ids(LedgerFilter{OrgID: "o1", UserID: "u1", Limit: 10}), "the user in every product")
 	assert.Equal(t, []int64{4, 3}, ids(LedgerFilter{BeforeID: 5, Limit: 2}), "a page after the cursor")
 
-	rows, err := repo.ListLedgerEntries(ctx, LedgerFilter{ServiceID: 2, Limit: 1})
+	rows, err := repo.ListLedgerEntries(ctx, LedgerFilter{ProductID: 2, Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	assert.Equal(t, "tmphost", rows[0].ServiceName)
+	assert.Equal(t, "tmphost", rows[0].ProductName)
 	assert.Equal(t, [2]string{"o1", "u1"}, [2]string{rows[0].OrgID, rows[0].UserID}, "read back from the mapping")
 	assert.Equal(t, entries[2].Amount, rows[0].Amount)
 	assert.Equal(t, entries[2].ActorType, rows[0].ActorType)

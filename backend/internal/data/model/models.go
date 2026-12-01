@@ -7,7 +7,7 @@ package model
 // Models are the models the database is migrated to.
 func Models() []any {
 	return []any{
-		&User{}, &Service{}, &ServiceAPIKey{}, &ExternalIDMapping{}, &OperationMapping{},
+		&User{}, &Product{}, &ProductAPIKey{}, &ExternalIDMapping{}, &OperationMapping{},
 		&Plan{}, &PlanLimit{}, &PlanAssignment{}, &WindowUsage{}, &WindowSpend{},
 		&CreditBucket{}, &ChargeSpend{}, &LedgerEntry{},
 	}

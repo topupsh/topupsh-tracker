@@ -5,24 +5,24 @@
 package entity
 
 type (
-	// SetServiceEnabledRequest switches credit limiting on or off for a
-	// service.
-	SetServiceEnabledRequest struct {
-		ServiceName string
+	// SetProductEnabledRequest switches credit limiting on or off for a
+	// product.
+	SetProductEnabledRequest struct {
+		ProductName string
 		Enabled     bool
 	}
 
-	// SetServiceEnabledResponse is the service after the switch.
-	SetServiceEnabledResponse struct {
-		Service Service
+	// SetProductEnabledResponse is the product after the switch.
+	SetProductEnabledResponse struct {
+		Product Product
 	}
 
-	// CreateGrantRequest gives a user extra credits of a service.
+	// CreateGrantRequest gives a user extra credits of a product.
 	CreateGrantRequest struct {
 		// RequestID makes the grant safe to retry; the controller makes one
 		// when it is empty.
 		RequestID   string
-		ServiceName string
+		ProductName string
 		OrgID       string
 		UserID      string
 		Credits     int64
@@ -30,78 +30,78 @@ type (
 
 	// CreateGrantResponse is the new grant bucket and its ledger entry.
 	CreateGrantResponse struct {
-		Service     Service
+		Product     Product
 		Bucket      CreditBucket
 		LedgerEntry LedgerEntry
 	}
 
-	// SetServiceDefaultsRequest puts the orgs of a service that are on
+	// SetProductDefaultsRequest puts the orgs of a product that are on
 	// no plan of their own on one of its plans.
-	SetServiceDefaultsRequest struct {
-		ServiceName string
+	SetProductDefaultsRequest struct {
+		ProductName string
 		// Plan is the default plan's name; empty for none.
 		Plan string
 	}
 
-	// SetServiceDefaultsResponse is the service after the change.
-	SetServiceDefaultsResponse struct {
-		Service Service
+	// SetProductDefaultsResponse is the product after the change.
+	SetProductDefaultsResponse struct {
+		Product Product
 		Plan    string
 	}
 
-	// ListServicesRequest asks for every service.
-	ListServicesRequest struct{}
+	// ListProductsRequest asks for every product.
+	ListProductsRequest struct{}
 
-	// ListServicesResponse is every service, ordered by name.
-	ListServicesResponse struct {
-		Services []ServiceWithKeys
+	// ListProductsResponse is every product, ordered by name.
+	ListProductsResponse struct {
+		Products []ProductWithKeys
 	}
 
-	// ServiceWithKeys is a service, its API keys, newest first, revoked
+	// ProductWithKeys is a product, its API keys, newest first, revoked
 	// ones included, and its plans, ordered by name.
-	ServiceWithKeys struct {
-		Service Service
-		APIKeys []ServiceAPIKey
+	ProductWithKeys struct {
+		Product Product
+		APIKeys []ProductAPIKey
 		Plans   []Plan
 	}
 
-	// ListPlansRequest asks for a service's plans.
+	// ListPlansRequest asks for a product's plans.
 	ListPlansRequest struct {
-		ServiceName string
+		ProductName string
 	}
 
-	// ListPlansResponse is the service's plans, ordered by name.
+	// ListPlansResponse is the product's plans, ordered by name.
 	ListPlansResponse struct {
-		Service Service
+		Product Product
 		Plans   []Plan
 	}
 
-	// SavePlanRequest creates a service's plan, or replaces its limits.
+	// SavePlanRequest creates a product's plan, or replaces its limits.
 	SavePlanRequest struct {
-		ServiceName string
+		ProductName string
 		Name        string
 		Limits      []PlanLimit
 	}
 
 	// SavePlanResponse is the saved plan.
 	SavePlanResponse struct {
-		Service Service
+		Product Product
 		Plan    Plan
 	}
 
-	// DeletePlanRequest deletes a service's plan that nobody is on.
+	// DeletePlanRequest deletes a product's plan that nobody is on.
 	DeletePlanRequest struct {
-		ServiceName string
+		ProductName string
 		Name        string
 	}
 
 	// DeletePlanResponse is empty.
 	DeletePlanResponse struct{}
 
-	// AssignPlanRequest puts an org, or one user of it, on a service's
+	// AssignPlanRequest puts an org, or one user of it, on a product's
 	// plan.
 	AssignPlanRequest struct {
-		ServiceName string
+		ProductName string
 		OrgID       string
 		// UserID is empty to assign the whole org.
 		UserID string
@@ -112,21 +112,21 @@ type (
 
 	// AssignPlanResponse is the assignment made.
 	AssignPlanResponse struct {
-		Service Service
+		Product Product
 		OrgID   string
 		UserID  string
 		Plan    string
 	}
 
-	// ListOrgUsageRequest asks for a service's orgs.
+	// ListOrgUsageRequest asks for a product's orgs.
 	ListOrgUsageRequest struct {
-		ServiceName string
+		ProductName string
 	}
 
-	// ListOrgUsageResponse is the service's orgs that are on a plan of
+	// ListOrgUsageResponse is the product's orgs that are on a plan of
 	// their own or have a window open, ordered by org.
 	ListOrgUsageResponse struct {
-		Service Service
+		Product Product
 		Orgs    []OrgUsage
 	}
 
@@ -136,15 +136,15 @@ type (
 		// Plan is the org's plan; empty for none.
 		Plan string
 		// Custom is whether the admin put the org on its plan; false
-		// means the service's default applies.
+		// means the product's default applies.
 		Custom  bool
 		Windows []WindowUsage
 	}
 
-	// ListUserUsageRequest asks for a service's users, of one org when
+	// ListUserUsageRequest asks for a product's users, of one org when
 	// OrgID is set.
 	ListUserUsageRequest struct {
-		ServiceName string
+		ProductName string
 		OrgID       string
 	}
 
@@ -152,7 +152,7 @@ type (
 	// window open or with unexpired grants, ordered by org and user.
 	// Truncated is set when there were more than shown.
 	ListUserUsageResponse struct {
-		Service   Service
+		Product   Product
 		Users     []UserUsage
 		Truncated bool
 	}

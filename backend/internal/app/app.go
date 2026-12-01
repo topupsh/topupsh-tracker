@@ -24,7 +24,7 @@ import (
 	chargectrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/charge"
 	creditadminctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/creditadmin"
 	expiryctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/expiry"
-	servicekeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/servicekey"
+	productkeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/productkey"
 	setupctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/setup"
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
 	"github.com/topupsh/topupsh-tracker/backend/internal/handler/api"
@@ -190,7 +190,7 @@ func New(cfg Config, web fs.FS) (*App, error) {
 	})
 
 	h := newHosts(cfg.App.BaseURL)
-	services := repository.NewServiceRepository(db)
+	products := repository.NewProductRepository(db)
 	f := fiber.New(fiberConfig(cfg.App))
 	f.Use(recover.New())
 	api.New(api.Params{
@@ -199,12 +199,12 @@ func New(cfg Config, web fs.FS) (*App, error) {
 		Auth:   auth,
 		Setup:  setup,
 		Admin:  admin,
-		ServiceKeys: servicekeyctrl.New(servicekeyctrl.Params{
-			Services: services,
+		ProductKeys: productkeyctrl.New(productkeyctrl.Params{
+			Products: products,
 			IDGen:    ids,
 		}),
 		CreditAdmin: creditadminctrl.New(creditadminctrl.Params{
-			Services: services,
+			Products: products,
 			Credits:  repository.NewCreditRepository(db),
 			Plans:    repository.NewPlanRepository(db),
 			Usage:    repository.NewUsageRepository(db),
@@ -216,7 +216,7 @@ func New(cfg Config, web fs.FS) (*App, error) {
 		}),
 		Balances: balancectrl.New(balancectrl.Params{
 			Balances: repository.NewBalanceRepository(db),
-			Services: services,
+			Products: products,
 			Token:    tokens,
 			PageURL:  balancePageURL(cfg.App.BaseURL),
 		}),

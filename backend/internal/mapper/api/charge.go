@@ -15,15 +15,15 @@ import (
 )
 
 // FromHTTPRequestToCreateChargeRequestEntity reads POST /api/v1/charges for
-// the authenticated service; the controller checks the fields.
+// the authenticated product; the controller checks the fields.
 func FromHTTPRequestToCreateChargeRequestEntity(c fiber.Ctx) *entity.CreateChargeRequest {
 	var rq view.CreateChargeRequest
-	serviceID, ok := c.Locals(LocalServiceID).(int64)
+	productID, ok := c.Locals(LocalProductID).(int64)
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || !ok {
 		return nil
 	}
 	return &entity.CreateChargeRequest{
-		ServiceID: serviceID,
+		ProductID: productID,
 		RequestID: rq.RequestID,
 		OrgID:     rq.Org,
 		UserID:    rq.User,
@@ -49,14 +49,14 @@ func FromCreateChargeResponseEntityToHTTPResponse(rs *entity.CreateChargeRespons
 }
 
 // FromHTTPRequestToCreateRefundRequestEntity reads POST /api/v1/refunds
-// for the authenticated service.
+// for the authenticated product.
 func FromHTTPRequestToCreateRefundRequestEntity(c fiber.Ctx) *entity.CreateRefundRequest {
 	var rq view.CreateRefundRequest
-	serviceID, ok := c.Locals(LocalServiceID).(int64)
+	productID, ok := c.Locals(LocalProductID).(int64)
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || !ok {
 		return nil
 	}
-	return &entity.CreateRefundRequest{ServiceID: serviceID, RequestID: rq.RequestID, ChargeRequestID: rq.ChargeRequestID}
+	return &entity.CreateRefundRequest{ProductID: productID, RequestID: rq.RequestID, ChargeRequestID: rq.ChargeRequestID}
 }
 
 // FromCreateRefundResponseEntityToHTTPResponse renders a refund.

@@ -19,30 +19,30 @@ import (
 
 	chargectrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/charge"
 	mockcharge "github.com/topupsh/topupsh-tracker/backend/internal/controller/charge/mocks"
-	servicekeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/servicekey"
-	mockservicekey "github.com/topupsh/topupsh-tracker/backend/internal/controller/servicekey/mocks"
+	productkeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/productkey"
+	mockproductkey "github.com/topupsh/topupsh-tracker/backend/internal/controller/productkey/mocks"
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
 )
 
-// newChargeApp returns the API with a service key "tpk_x" for service 7.
+// newChargeApp returns the API with a product key "tpk_x" for product 7.
 func newChargeApp(t *testing.T) (*fiber.App, *mockcharge.MockController) {
 	t.Helper()
 	mc := gomock.NewController(t)
 	charges := mockcharge.NewMockController(mc)
-	keys := mockservicekey.NewMockController(mc)
-	keys.EXPECT().AuthenticateService(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ any, rq *entity.AuthenticateServiceRequest) (*entity.AuthenticateServiceResponse, error) {
+	keys := mockproductkey.NewMockController(mc)
+	keys.EXPECT().AuthenticateProduct(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ any, rq *entity.AuthenticateProductRequest) (*entity.AuthenticateProductResponse, error) {
 			if rq.Key != "tpk_x" {
-				return nil, servicekeyctrl.ErrInvalidKey
+				return nil, productkeyctrl.ErrInvalidKey
 			}
-			return &entity.AuthenticateServiceResponse{Service: entity.Service{ID: 7, Name: "mesher"}}, nil
+			return &entity.AuthenticateProductResponse{Product: entity.Product{ID: 7, Name: "mesher"}}, nil
 		}).AnyTimes()
 	app := fiber.New()
-	New(Params{Router: app, ServiceKeys: keys, Charges: charges})
+	New(Params{Router: app, ProductKeys: keys, Charges: charges})
 	return app, charges
 }
 
-func sendAsService(t *testing.T, app *fiber.App, target, key, body string) (*http.Response, string) {
+func sendAsProduct(t *testing.T, app *fiber.App, target, key, body string) (*http.Response, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, target, bytes.NewBufferString(body))
 	req.Header.Set(fiber.HeaderContentType, fiber.MIMEApplicationJSON)
@@ -54,10 +54,10 @@ func sendAsService(t *testing.T, app *fiber.App, target, key, body string) (*htt
 	return res, string(b)
 }
 
-func TestCharge_RequireServiceKey(t *testing.T) {
+func TestCharge_RequireProductKey(t *testing.T) {
 	app, _ := newChargeApp(t)
 	for _, target := range []string{"/api/v1/charges", "/api/v1/refunds"} {
-		res, _ := sendAsService(t, app, target, "tpk_bad", `{}`)
+		res, _ := sendAsProduct(t, app, target, "tpk_bad", `{}`)
 		assert.Equal(t, http.StatusUnauthorized, res.StatusCode, target)
 	}
 }
@@ -69,9 +69,9 @@ func TestCharge_Create(t *testing.T) {
 	t.Run("charged", func(t *testing.T) {
 		app, charges := newChargeApp(t)
 		charges.EXPECT().CreateCharge(gomock.Any(), &entity.CreateChargeRequest{
-			ServiceID: 7, RequestID: "r1", OrgID: "o1", UserID: "u1", Credits: 2, Operation: "tool",
+			ProductID: 7, RequestID: "r1", OrgID: "o1", UserID: "u1", Credits: 2, Operation: "tool",
 		}).Return(&entity.CreateChargeResponse{Limited: true, Charge: entity.Charge{RequestID: "r1", Balance: 8, Available: &ninety}}, nil)
-		res, got := sendAsService(t, app, "/api/v1/charges", "tpk_x", body)
+		res, got := sendAsProduct(t, app, "/api/v1/charges", "tpk_x", body)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 		assert.Equal(t, fiber.MIMEApplicationJSON, res.Header.Get(fiber.HeaderContentType))
 		assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8,"available":90}`, got)
@@ -82,13 +82,13 @@ func TestCharge_Create(t *testing.T) {
 			Limited: true, RenewsAt: &renews,
 			Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalUserLimit, Balance: 1, Available: &ninety},
 		}, nil)
-		res, got := sendAsService(t, app, "/api/v1/charges", "tpk_x", body)
+		res, got := sendAsProduct(t, app, "/api/v1/charges", "tpk_x", body)
 		assert.Equal(t, http.StatusPaymentRequired, res.StatusCode)
 		assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z","balance":1,"available":90}`, got)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _ := newChargeApp(t)
-		res, _ := sendAsService(t, app, "/api/v1/charges", "tpk_x", `nope`)
+		res, _ := sendAsProduct(t, app, "/api/v1/charges", "tpk_x", `nope`)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	})
 	for err, status := range map[error]int{
@@ -97,14 +97,14 @@ func TestCharge_Create(t *testing.T) {
 		chargectrl.ErrInvalidUser:      http.StatusBadRequest,
 		chargectrl.ErrInvalidCredits:   http.StatusBadRequest,
 		chargectrl.ErrInvalidOperation: http.StatusBadRequest,
-		chargectrl.ErrServiceNotFound:  http.StatusNotFound,
+		chargectrl.ErrProductNotFound:  http.StatusNotFound,
 		chargectrl.ErrRequestConflict:  http.StatusConflict,
 		errBoom:                        http.StatusInternalServerError,
 	} {
 		t.Run(err.Error(), func(t *testing.T) {
 			app, charges := newChargeApp(t)
 			charges.EXPECT().CreateCharge(gomock.Any(), gomock.Any()).Return(nil, err)
-			res, got := sendAsService(t, app, "/api/v1/charges", "tpk_x", body)
+			res, got := sendAsProduct(t, app, "/api/v1/charges", "tpk_x", body)
 			assert.Equal(t, status, res.StatusCode)
 			if status == http.StatusInternalServerError {
 				assert.JSONEq(t, `{"error":"failed to charge"}`, got)
@@ -119,15 +119,15 @@ func TestCharge_CreateRefund(t *testing.T) {
 	t.Run("refunded", func(t *testing.T) {
 		app, charges := newChargeApp(t)
 		at := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
-		charges.EXPECT().CreateRefund(gomock.Any(), &entity.CreateRefundRequest{ServiceID: 7, RequestID: "f1", ChargeRequestID: "r1"}).
+		charges.EXPECT().CreateRefund(gomock.Any(), &entity.CreateRefundRequest{ProductID: 7, RequestID: "f1", ChargeRequestID: "r1"}).
 			Return(&entity.CreateRefundResponse{Limited: true, Refund: entity.Refund{RequestID: "f1", ChargeRequestID: "r1", Credits: 2, Balance: 9, CreatedAt: at}}, nil)
-		res, got := sendAsService(t, app, "/api/v1/refunds", "tpk_x", `{"requestId":"f1","chargeRequestId":"r1"}`)
+		res, got := sendAsProduct(t, app, "/api/v1/refunds", "tpk_x", `{"requestId":"f1","chargeRequestId":"r1"}`)
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 		assert.JSONEq(t, `{"requestId":"f1","chargeRequestId":"r1","limited":true,"credits":2,"refundedAt":"2026-11-21T12:00:00Z","balance":9}`, got)
 	})
 	t.Run("bad request", func(t *testing.T) {
 		app, _ := newChargeApp(t)
-		res, _ := sendAsService(t, app, "/api/v1/refunds", "tpk_x", `nope`)
+		res, _ := sendAsProduct(t, app, "/api/v1/refunds", "tpk_x", `nope`)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
 	})
 	for err, status := range map[error]int{
@@ -141,7 +141,7 @@ func TestCharge_CreateRefund(t *testing.T) {
 		t.Run(err.Error(), func(t *testing.T) {
 			app, charges := newChargeApp(t)
 			charges.EXPECT().CreateRefund(gomock.Any(), gomock.Any()).Return(nil, err)
-			res, _ := sendAsService(t, app, "/api/v1/refunds", "tpk_x", `{"requestId":"r1"}`)
+			res, _ := sendAsProduct(t, app, "/api/v1/refunds", "tpk_x", `{"requestId":"r1"}`)
 			assert.Equal(t, status, res.StatusCode)
 		})
 	}

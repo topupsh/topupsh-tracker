@@ -98,7 +98,7 @@ func TestRefund(t *testing.T) {
 
 func TestBalance(t *testing.T) {
 	var got request
-	c := serve(t, &got, http.StatusOK, `{"service":"mesher","org":"o","user":"u","limited":true,"balance":2,"available":7,"plan":"pro",
+	c := serve(t, &got, http.StatusOK, `{"product":"mesher","org":"o","user":"u","limited":true,"balance":2,"available":7,"plan":"pro",
 		"windows":[{"scope":"user","window":"session","unit":"hour","count":5,"credits":10,"used":5,"remaining":5,
 			"startedAt":"2026-11-30T10:00:00Z","resetsAt":"2026-11-30T15:00:00Z"},
 			{"scope":"user","window":"fixed","unit":"week","count":1,"credits":100,"used":0,"remaining":100,"startedAt":null,"resetsAt":null}],
@@ -107,7 +107,7 @@ func TestBalance(t *testing.T) {
 	require.NoError(t, err)
 	started, resets := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC), time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
 	assert.Equal(t, &Balance{
-		Service: "mesher", Org: "o", User: "u", Limited: true, Balance: 2, Available: ptr(7), Plan: "pro",
+		Product: "mesher", Org: "o", User: "u", Limited: true, Balance: 2, Available: ptr(7), Plan: "pro",
 		Windows: []Window{
 			{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10, Used: 5, Remaining: 5, StartedAt: &started, ResetsAt: &resets},
 			{Scope: "user", Window: "fixed", Unit: "week", Count: 1, Credits: 100, Remaining: 100},
@@ -126,11 +126,11 @@ func TestBalance(t *testing.T) {
 
 func TestLedger(t *testing.T) {
 	var got request
-	c := serve(t, &got, http.StatusOK, `{"entries":[{"id":"e","service":"mesher","org":"o","user":"u","kind":"charge","amount":-1,
+	c := serve(t, &got, http.StatusOK, `{"entries":[{"id":"e","product":"mesher","org":"o","user":"u","kind":"charge","amount":-1,
 		"balanceAfter":4,"actor":"mesher","operation":"tool_call","createdAt":"2026-11-22T00:00:00Z"}],"nextCursor":"e"}`)
 	rs, err := c.Ledger(context.Background(), LedgerRequest{Org: "o", User: "u", Cursor: "c", Limit: 20})
 	require.NoError(t, err)
-	assert.Equal(t, &LedgerPage{Entries: []LedgerEntry{{ID: "e", Service: "mesher", Org: "o", User: "u", Kind: "charge", Amount: -1,
+	assert.Equal(t, &LedgerPage{Entries: []LedgerEntry{{ID: "e", Product: "mesher", Org: "o", User: "u", Kind: "charge", Amount: -1,
 		BalanceAfter: 4, Actor: "mesher", Operation: "tool_call", CreatedAt: time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC)}}, NextCursor: "e"}, rs)
 	assert.Equal(t, "/api/v1/ledger", got.path)
 	assert.Equal(t, "cursor=c&limit=20&org=o&user=u", got.query)

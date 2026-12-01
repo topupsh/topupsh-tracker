@@ -18,20 +18,20 @@ type CreditAdmin struct {
 	controller creditadminctrl.Controller
 }
 
-// UpdateServiceEnabled switches credit limiting on or off for a service.
-func (h *CreditAdmin) UpdateServiceEnabled(c fiber.Ctx) error {
-	rq := mapper.FromHTTPRequestToSetServiceEnabledRequestEntity(c)
+// UpdateProductEnabled switches credit limiting on or off for a product.
+func (h *CreditAdmin) UpdateProductEnabled(c fiber.Ctx) error {
+	rq := mapper.FromHTTPRequestToSetProductEnabledRequestEntity(c)
 	if rq == nil {
 		return fiber.ErrBadRequest
 	}
-	rs, err := h.controller.SetServiceEnabled(c.Context(), rq)
+	rs, err := h.controller.SetProductEnabled(c.Context(), rq)
 	if err != nil {
-		return h.sendError(c, err, "failed to update service")
+		return h.sendError(c, err, "failed to update product")
 	}
-	return sendJSON(c, fiber.StatusOK, mapper.FromSetServiceEnabledResponseEntityToHTTPResponse(rs))
+	return sendJSON(c, fiber.StatusOK, mapper.FromSetProductEnabledResponseEntityToHTTPResponse(rs))
 }
 
-// ListPlans lists a service's plans.
+// ListPlans lists a product's plans.
 func (h *CreditAdmin) ListPlans(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToListPlansRequestEntity(c)
 	if rq == nil {
@@ -44,7 +44,7 @@ func (h *CreditAdmin) ListPlans(c fiber.Ctx) error {
 	return sendJSON(c, fiber.StatusOK, mapper.FromListPlansResponseEntityToHTTPResponse(rs))
 }
 
-// UpdatePlan creates a service's plan, or replaces its limits.
+// UpdatePlan creates a product's plan, or replaces its limits.
 func (h *CreditAdmin) UpdatePlan(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToSavePlanRequestEntity(c)
 	if rq == nil {
@@ -57,7 +57,7 @@ func (h *CreditAdmin) UpdatePlan(c fiber.Ctx) error {
 	return sendJSON(c, fiber.StatusOK, mapper.FromSavePlanResponseEntityToHTTPResponse(rs))
 }
 
-// DeletePlan deletes a service's plan nobody is on.
+// DeletePlan deletes a product's plan nobody is on.
 func (h *CreditAdmin) DeletePlan(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToDeletePlanRequestEntity(c)
 	if rq == nil {
@@ -95,29 +95,29 @@ func (h *CreditAdmin) CreateGrant(c fiber.Ctx) error {
 	return sendJSON(c, fiber.StatusCreated, mapper.FromCreateGrantResponseEntityToHTTPResponse(rs))
 }
 
-// UpdateServiceDefaults sets the plan of the orgs on none of their own.
-func (h *CreditAdmin) UpdateServiceDefaults(c fiber.Ctx) error {
-	rq := mapper.FromHTTPRequestToSetServiceDefaultsRequestEntity(c)
+// UpdateProductDefaults sets the plan of the orgs on none of their own.
+func (h *CreditAdmin) UpdateProductDefaults(c fiber.Ctx) error {
+	rq := mapper.FromHTTPRequestToSetProductDefaultsRequestEntity(c)
 	if rq == nil {
 		return fiber.ErrBadRequest
 	}
-	rs, err := h.controller.SetServiceDefaults(c.Context(), rq)
+	rs, err := h.controller.SetProductDefaults(c.Context(), rq)
 	if err != nil {
 		return h.sendError(c, err, "failed to update defaults")
 	}
-	return sendJSON(c, fiber.StatusOK, mapper.FromSetServiceDefaultsResponseEntityToHTTPResponse(rs))
+	return sendJSON(c, fiber.StatusOK, mapper.FromSetProductDefaultsResponseEntityToHTTPResponse(rs))
 }
 
-// ListServices lists every service with its API keys and plans.
-func (h *CreditAdmin) ListServices(c fiber.Ctx) error {
-	rs, err := h.controller.ListServices(c.Context(), mapper.FromHTTPRequestToListServicesRequestEntity(c))
+// ListProducts lists every product with its API keys and plans.
+func (h *CreditAdmin) ListProducts(c fiber.Ctx) error {
+	rs, err := h.controller.ListProducts(c.Context(), mapper.FromHTTPRequestToListProductsRequestEntity(c))
 	if err != nil {
-		return h.sendError(c, err, "failed to list services")
+		return h.sendError(c, err, "failed to list products")
 	}
-	return sendJSON(c, fiber.StatusOK, mapper.FromListServicesResponseEntityToHTTPResponse(rs))
+	return sendJSON(c, fiber.StatusOK, mapper.FromListProductsResponseEntityToHTTPResponse(rs))
 }
 
-// ListOrgUsage lists a service's orgs, their plans and windows.
+// ListOrgUsage lists a product's orgs, their plans and windows.
 func (h *CreditAdmin) ListOrgUsage(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToListOrgUsageRequestEntity(c)
 	if rq == nil {
@@ -130,7 +130,7 @@ func (h *CreditAdmin) ListOrgUsage(c fiber.Ctx) error {
 	return sendJSON(c, fiber.StatusOK, mapper.FromListOrgUsageResponseEntityToHTTPResponse(rs))
 }
 
-// ListUserUsage lists a service's users, their plans, windows and grants.
+// ListUserUsage lists a product's users, their plans, windows and grants.
 func (h *CreditAdmin) ListUserUsage(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToListUserUsageRequestEntity(c)
 	if rq == nil {
@@ -147,7 +147,7 @@ func (h *CreditAdmin) ListUserUsage(c fiber.Ctx) error {
 // logged and answered with msg.
 func (h *CreditAdmin) sendError(c fiber.Ctx, err error, msg string) error {
 	switch {
-	case errors.Is(err, creditadminctrl.ErrServiceNotFound),
+	case errors.Is(err, creditadminctrl.ErrProductNotFound),
 		errors.Is(err, creditadminctrl.ErrPlanNotFound):
 		return sendError(c, fiber.StatusNotFound, err.Error())
 	case errors.Is(err, creditadminctrl.ErrInvalidOrg),

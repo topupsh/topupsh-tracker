@@ -2,9 +2,9 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package balance reads balances and the ledger: a service reads its own
-// users', the root admin every service's, and a user their own through a
-// view token the service issued.
+// Package balance reads balances and the ledger: a product reads its own
+// users', the root admin every product's, and a user their own through a
+// view token the product issued.
 package balance
 
 //go:generate mockgen -source=balance.go -destination=mocks/balance.go -package=mocks
@@ -28,21 +28,21 @@ const (
 	MaxLedgerLimit     = 200
 )
 
-// _maxSubjectLen is the longest org or user ID a service may use.
+// _maxSubjectLen is the longest org or user ID a product may use.
 const _maxSubjectLen = 64
 
 const (
 	// ErrForbidden is returned when the reader may not read what it
-	// asked for, e.g. a service naming another service.
+	// asked for, e.g. a product naming another product.
 	ErrForbidden errstr = "forbidden"
-	// ErrViewerFilter is returned when a viewer names a service, org or
+	// ErrViewerFilter is returned when a viewer names a product, org or
 	// user: a view token reads only its own user's credits.
 	ErrViewerFilter errstr = "a view token reads only its own credits"
-	// ErrServiceRequired is returned when the root admin reads a balance
-	// without naming the service.
-	ErrServiceRequired errstr = "service is required"
-	// ErrServiceNotFound is returned for an unknown service.
-	ErrServiceNotFound errstr = "service not found"
+	// ErrProductRequired is returned when the root admin reads a balance
+	// without naming the product.
+	ErrProductRequired errstr = "product is required"
+	// ErrProductNotFound is returned for an unknown product.
+	ErrProductNotFound errstr = "product not found"
 	// ErrInvalidOrg is returned for an org ID that is missing where it is
 	// required, or longer than 64 characters.
 	ErrInvalidOrg errstr = "invalid org"
@@ -65,7 +65,7 @@ type (
 		// ListLedgerEntries returns a page of the ledger, newest first.
 		ListLedgerEntries(ctx context.Context, rq *entity.ListLedgerEntriesRequest) (*entity.ListLedgerEntriesResponse, error)
 		// CreateViewToken issues a token that lets one user of the calling
-		// service read their own balance and ledger for token.ViewTTL.
+		// product read their own balance and ledger for token.ViewTTL.
 		CreateViewToken(ctx context.Context, rq *entity.CreateViewTokenRequest) (*entity.CreateViewTokenResponse, error)
 		// AuthenticateViewer returns the user a view token was issued for.
 		AuthenticateViewer(ctx context.Context, rq *entity.AuthenticateViewerRequest) (*entity.AuthenticateViewerResponse, error)
@@ -74,7 +74,7 @@ type (
 	// Params are the controller's dependencies.
 	Params struct {
 		Balances repository.BalanceRepository
-		Services repository.ServiceRepository
+		Products repository.ProductRepository
 		Token    token.Service
 		// PageURL is the user balance page, e.g.
 		// https://topup.sh/balance; a view token's URL is PageURL with
@@ -85,15 +85,15 @@ type (
 
 	controller struct {
 		balances repository.BalanceRepository
-		services repository.ServiceRepository
+		products repository.ProductRepository
 		tokens   token.Service
 		pageURL  string
 		now      func() time.Time
 	}
 
-	// scope is what a read covers; a zero serviceID means every service.
+	// scope is what a read covers; a zero productID means every product.
 	scope struct {
-		serviceID int64
+		productID int64
 		orgID     string
 		userID    string
 	}
@@ -101,7 +101,7 @@ type (
 
 // New returns the balance controller.
 func New(p Params) Controller {
-	c := &controller{balances: p.Balances, services: p.Services, tokens: p.Token, pageURL: p.PageURL, now: p.Now}
+	c := &controller{balances: p.Balances, products: p.Products, tokens: p.Token, pageURL: p.PageURL, now: p.Now}
 	if c.now == nil {
 		c.now = time.Now
 	}
@@ -109,7 +109,7 @@ func New(p Params) Controller {
 }
 
 func (c *controller) GetBalance(ctx context.Context, rq *entity.GetBalanceRequest) (*entity.GetBalanceResponse, error) {
-	sc, err := c.scope(ctx, rq.Reader, rq.ServiceName, rq.OrgID, rq.UserID, true)
+	sc, err := c.scope(ctx, rq.Reader, rq.ProductName, rq.OrgID, rq.UserID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -120,16 +120,16 @@ func (c *controller) GetBalance(ctx context.Context, rq *entity.GetBalanceReques
 		return nil, ErrInvalidUser
 	}
 	now := c.now().UTC()
-	b, err := c.balances.GetBalance(ctx, sc.serviceID, sc.orgID, sc.userID, now)
+	b, err := c.balances.GetBalance(ctx, sc.productID, sc.orgID, sc.userID, now)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrServiceNotFound
+		return nil, ErrProductNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get balance: %w", err)
 	}
 
 	rs := entity.Balance{
-		Service: mappermodel.FromServiceModelToServiceEntity(b.Service),
+		Product: mappermodel.FromProductModelToProductEntity(b.Product),
 		OrgID:   sc.orgID,
 		UserID:  sc.userID,
 		Windows: make([]entity.WindowUsage, len(b.Windows)),
@@ -161,7 +161,7 @@ func (c *controller) GetBalance(ctx context.Context, rq *entity.GetBalanceReques
 }
 
 func (c *controller) ListLedgerEntries(ctx context.Context, rq *entity.ListLedgerEntriesRequest) (*entity.ListLedgerEntriesResponse, error) {
-	sc, err := c.scope(ctx, rq.Reader, rq.ServiceName, rq.OrgID, rq.UserID, false)
+	sc, err := c.scope(ctx, rq.Reader, rq.ProductName, rq.OrgID, rq.UserID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func (c *controller) ListLedgerEntries(ctx context.Context, rq *entity.ListLedge
 	}
 	// One more row than the page tells whether another page follows.
 	rows, err := c.balances.ListLedgerEntries(ctx, repository.LedgerFilter{
-		ServiceID: sc.serviceID, OrgID: sc.orgID, UserID: sc.userID, BeforeID: rq.Cursor, Limit: limit + 1,
+		ProductID: sc.productID, OrgID: sc.orgID, UserID: sc.userID, BeforeID: rq.Cursor, Limit: limit + 1,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list ledger entries: %w", err)
@@ -192,7 +192,7 @@ func (c *controller) ListLedgerEntries(ctx context.Context, rq *entity.ListLedge
 	}
 	for _, r := range rows {
 		e := mappermodel.FromLedgerEntryModelToLedgerEntryEntity(r.LedgerEntry)
-		e.ServiceName = r.ServiceName
+		e.ProductName = r.ProductName
 		rs.Entries = append(rs.Entries, e)
 	}
 	return rs, nil
@@ -205,7 +205,7 @@ func (c *controller) CreateViewToken(_ context.Context, rq *entity.CreateViewTok
 	if !validSubject(rq.UserID) {
 		return nil, ErrInvalidUser
 	}
-	tok, exp, err := c.tokens.CreateViewToken(token.Viewer{ServiceID: rq.ServiceID, OrgID: rq.OrgID, UserID: rq.UserID})
+	tok, exp, err := c.tokens.CreateViewToken(token.Viewer{ProductID: rq.ProductID, OrgID: rq.OrgID, UserID: rq.UserID})
 	if err != nil {
 		return nil, fmt.Errorf("create view token: %w", err)
 	}
@@ -222,55 +222,55 @@ func (c *controller) AuthenticateViewer(_ context.Context, rq *entity.Authentica
 	if err != nil {
 		return nil, ErrInvalidToken
 	}
-	return &entity.AuthenticateViewerResponse{Viewer: entity.Viewer{ServiceID: v.ServiceID, OrgID: v.OrgID, UserID: v.UserID}}, nil
+	return &entity.AuthenticateViewerResponse{Viewer: entity.Viewer{ProductID: v.ProductID, OrgID: v.OrgID, UserID: v.UserID}}, nil
 }
 
 // scope returns what the reader's request covers. A viewer reads its own
-// user and names nothing; a service reads only its own service; the root
-// admin reads any service, and must name one when needService is set.
-func (c *controller) scope(ctx context.Context, rd entity.Reader, serviceName, orgID, userID string, needService bool) (scope, error) {
+// user and names nothing; a product reads only its own product; the root
+// admin reads any product, and must name one when needProduct is set.
+func (c *controller) scope(ctx context.Context, rd entity.Reader, productName, orgID, userID string, needProduct bool) (scope, error) {
 	switch {
 	case rd.Viewer != nil:
-		if serviceName != "" || orgID != "" || userID != "" {
+		if productName != "" || orgID != "" || userID != "" {
 			return scope{}, ErrViewerFilter
 		}
-		return scope{serviceID: rd.Viewer.ServiceID, orgID: rd.Viewer.OrgID, userID: rd.Viewer.UserID}, nil
-	case rd.ServiceID != 0:
-		if serviceName != "" {
-			s, err := c.findService(ctx, serviceName)
-			if errors.Is(err, ErrServiceNotFound) || (err == nil && s.ID != rd.ServiceID) {
+		return scope{productID: rd.Viewer.ProductID, orgID: rd.Viewer.OrgID, userID: rd.Viewer.UserID}, nil
+	case rd.ProductID != 0:
+		if productName != "" {
+			s, err := c.findProduct(ctx, productName)
+			if errors.Is(err, ErrProductNotFound) || (err == nil && s.ID != rd.ProductID) {
 				return scope{}, ErrForbidden
 			}
 			if err != nil {
 				return scope{}, err
 			}
 		}
-		return scope{serviceID: rd.ServiceID, orgID: orgID, userID: userID}, nil
+		return scope{productID: rd.ProductID, orgID: orgID, userID: userID}, nil
 	case rd.Root:
-		if serviceName == "" {
-			if needService {
-				return scope{}, ErrServiceRequired
+		if productName == "" {
+			if needProduct {
+				return scope{}, ErrProductRequired
 			}
 			return scope{orgID: orgID, userID: userID}, nil
 		}
-		s, err := c.findService(ctx, serviceName)
+		s, err := c.findProduct(ctx, productName)
 		if err != nil {
 			return scope{}, err
 		}
-		return scope{serviceID: s.ID, orgID: orgID, userID: userID}, nil
+		return scope{productID: s.ID, orgID: orgID, userID: userID}, nil
 	}
 	return scope{}, ErrForbidden
 }
 
-func (c *controller) findService(ctx context.Context, name string) (entity.Service, error) {
-	s, err := c.services.FindServiceByName(ctx, name)
+func (c *controller) findProduct(ctx context.Context, name string) (entity.Product, error) {
+	s, err := c.products.FindProductByName(ctx, name)
 	if errors.Is(err, repository.ErrNotFound) {
-		return entity.Service{}, ErrServiceNotFound
+		return entity.Product{}, ErrProductNotFound
 	}
 	if err != nil {
-		return entity.Service{}, fmt.Errorf("find service: %w", err)
+		return entity.Product{}, fmt.Errorf("find product: %w", err)
 	}
-	return mappermodel.FromServiceModelToServiceEntity(s), nil
+	return mappermodel.FromProductModelToProductEntity(s), nil
 }
 
 func validSubject(s string) bool {

@@ -39,16 +39,16 @@ func NewCreditRepository(db *gorm.DB) CreditRepository {
 
 func (r *creditRepository) CreateGrant(ctx context.Context, b model.CreditBucket, e model.LedgerEntry, nextID func() int64) (model.CreditBucket, model.LedgerEntry, error) {
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Locking the service row serializes the service's balance changes,
+		// Locking the product row serializes the product's balance changes,
 		// so the balance each ledger entry records follows the one before.
-		var s model.Service
+		var s model.Product
 		if err := tx.Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
-			Select("id").First(&s, b.ServiceID).Error; err != nil {
+			Select("id").First(&s, b.ProductID).Error; err != nil {
 			return err
 		}
 		var err error
 		if e.RequestID != nil {
-			_, err = findRequest(tx, e.ServiceID, *e.RequestID)
+			_, err = findRequest(tx, e.ProductID, *e.RequestID)
 			if err == nil {
 				return ErrRequestConflict
 			}
@@ -56,7 +56,7 @@ func (r *creditRepository) CreateGrant(ctx context.Context, b model.CreditBucket
 				return err
 			}
 		}
-		if b.OrgMappingID, b.UserMappingID, err = mapUser(tx, nextID, b.ServiceID, b.OrgID, b.UserID); err != nil {
+		if b.OrgMappingID, b.UserMappingID, err = mapUser(tx, nextID, b.ProductID, b.OrgID, b.UserID); err != nil {
 			return err
 		}
 		e.OrgMappingID, e.UserMappingID = b.OrgMappingID, b.UserMappingID
@@ -65,7 +65,7 @@ func (r *creditRepository) CreateGrant(ctx context.Context, b model.CreditBucket
 		}
 		var balance int64
 		if err := tx.Model(&model.CreditBucket{}).
-			Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?", b.ServiceID, b.OrgMappingID, b.UserMappingID, b.CreatedAt).
+			Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?", b.ProductID, b.OrgMappingID, b.UserMappingID, b.CreatedAt).
 			Select("COALESCE(SUM(remaining), 0)").Scan(&balance).Error; err != nil {
 			return err
 		}

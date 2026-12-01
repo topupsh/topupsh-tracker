@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-package servicekey
+package productkey
 
 // errstr is a constant error: its sentinel errors are consts that cannot be
 // reassigned, and two of them are equal when their text is.

@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package creditadmin holds the admin's credit settings: the per-service
+// Package creditadmin holds the admin's credit settings: the per-product
 // switch, org and user limits, and grants.
 package creditadmin
 
@@ -23,7 +23,7 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/service/idgen"
 )
 
-// _maxSubjectLen is the longest org or user ID a service may use.
+// _maxSubjectLen is the longest org or user ID a product may use.
 const _maxSubjectLen = 64
 
 // _maxRequestIDLen is the longest request ID a grant may have.
@@ -44,8 +44,8 @@ const (
 var _planName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 const (
-	// ErrServiceNotFound is returned for an unknown service.
-	ErrServiceNotFound errstr = "service not found"
+	// ErrProductNotFound is returned for an unknown product.
+	ErrProductNotFound errstr = "product not found"
 	// ErrInvalidOrg is returned for an org ID that is empty or longer
 	// than 64 characters.
 	ErrInvalidOrg errstr = "invalid org"
@@ -65,7 +65,7 @@ const (
 	// ErrPlanNotFound is returned for an unknown plan.
 	ErrPlanNotFound errstr = "plan not found"
 	// ErrPlanInUse is returned when deleting a plan an org or user is on,
-	// or the service's default.
+	// or the product's default.
 	ErrPlanInUse errstr = "plan is in use"
 	// ErrInvalidCredits is returned for a grant of less than 1 credit.
 	ErrInvalidCredits errstr = "credits must be positive"
@@ -80,39 +80,39 @@ const (
 type (
 	// Controller changes the admin's credit settings.
 	Controller interface {
-		// SetServiceEnabled switches credit limiting on or off for a
-		// service. While it is off nothing is charged or recorded.
-		SetServiceEnabled(ctx context.Context, rq *entity.SetServiceEnabledRequest) (*entity.SetServiceEnabledResponse, error)
-		// ListPlans returns a service's plans.
+		// SetProductEnabled switches credit limiting on or off for a
+		// product. While it is off nothing is charged or recorded.
+		SetProductEnabled(ctx context.Context, rq *entity.SetProductEnabledRequest) (*entity.SetProductEnabledResponse, error)
+		// ListPlans returns a product's plans.
 		ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error)
-		// SavePlan creates a service's plan, or replaces its limits.
+		// SavePlan creates a product's plan, or replaces its limits.
 		SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (*entity.SavePlanResponse, error)
-		// DeletePlan deletes a service's plan that no org or user is on
+		// DeletePlan deletes a product's plan that no org or user is on
 		// and that is not its default.
 		DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error)
-		// AssignPlan puts an org, or one user of it, on a service's plan,
+		// AssignPlan puts an org, or one user of it, on a product's plan,
 		// or takes it off its own plan.
 		AssignPlan(ctx context.Context, rq *entity.AssignPlanRequest) (*entity.AssignPlanResponse, error)
 		// CreateGrant gives a user a bucket of extra credits that expires
 		// one month later, at the next 00:00 UTC, and records it in the
 		// ledger.
 		CreateGrant(ctx context.Context, rq *entity.CreateGrantRequest) (*entity.CreateGrantResponse, error)
-		// SetServiceDefaults sets a service's default plan, which applies
+		// SetProductDefaults sets a product's default plan, which applies
 		// to the orgs the admin put on no plan.
-		SetServiceDefaults(ctx context.Context, rq *entity.SetServiceDefaultsRequest) (*entity.SetServiceDefaultsResponse, error)
-		// ListServices returns every service with its API keys and plans.
-		ListServices(ctx context.Context, rq *entity.ListServicesRequest) (*entity.ListServicesResponse, error)
-		// ListOrgUsage returns a service's orgs with their plans and org
+		SetProductDefaults(ctx context.Context, rq *entity.SetProductDefaultsRequest) (*entity.SetProductDefaultsResponse, error)
+		// ListProducts returns every product with its API keys and plans.
+		ListProducts(ctx context.Context, rq *entity.ListProductsRequest) (*entity.ListProductsResponse, error)
+		// ListOrgUsage returns a product's orgs with their plans and org
 		// windows open now.
 		ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRequest) (*entity.ListOrgUsageResponse, error)
-		// ListUserUsage returns up to MaxUsageUsers users of a service
+		// ListUserUsage returns up to MaxUsageUsers users of a product
 		// with their plans, user windows open now and grants.
 		ListUserUsage(ctx context.Context, rq *entity.ListUserUsageRequest) (*entity.ListUserUsageResponse, error)
 	}
 
 	// Params are the controller's dependencies.
 	Params struct {
-		Services repository.ServiceRepository
+		Products repository.ProductRepository
 		Credits  repository.CreditRepository
 		Plans    repository.PlanRepository
 		Usage    repository.UsageRepository
@@ -121,7 +121,7 @@ type (
 	}
 
 	controller struct {
-		services repository.ServiceRepository
+		products repository.ProductRepository
 		credits  repository.CreditRepository
 		plans    repository.PlanRepository
 		usage    repository.UsageRepository
@@ -132,26 +132,26 @@ type (
 
 // New returns the credit admin controller.
 func New(p Params) Controller {
-	c := &controller{services: p.Services, credits: p.Credits, plans: p.Plans, usage: p.Usage, ids: p.IDGen, now: p.Now}
+	c := &controller{products: p.Products, credits: p.Credits, plans: p.Plans, usage: p.Usage, ids: p.IDGen, now: p.Now}
 	if c.now == nil {
 		c.now = time.Now
 	}
 	return c
 }
 
-func (c *controller) SetServiceEnabled(ctx context.Context, rq *entity.SetServiceEnabledRequest) (*entity.SetServiceEnabledResponse, error) {
-	s, err := c.services.SetServiceEnabled(ctx, rq.ServiceName, rq.Enabled)
+func (c *controller) SetProductEnabled(ctx context.Context, rq *entity.SetProductEnabledRequest) (*entity.SetProductEnabledResponse, error) {
+	s, err := c.products.SetProductEnabled(ctx, rq.ProductName, rq.Enabled)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrServiceNotFound
+		return nil, ErrProductNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("set service enabled: %w", err)
+		return nil, fmt.Errorf("set product enabled: %w", err)
 	}
-	return &entity.SetServiceEnabledResponse{Service: mappermodel.FromServiceModelToServiceEntity(s)}, nil
+	return &entity.SetProductEnabledResponse{Product: mappermodel.FromProductModelToProductEntity(s)}, nil
 }
 
 func (c *controller) ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error) {
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func (c *controller) ListPlans(ctx context.Context, rq *entity.ListPlansRequest)
 		return nil, fmt.Errorf("list plans: %w", err)
 	}
 	return &entity.ListPlansResponse{
-		Service: mappermodel.FromServiceModelToServiceEntity(s),
+		Product: mappermodel.FromProductModelToProductEntity(s),
 		Plans:   mappermodel.FromPlanModelsToPlanEntities(plans),
 	}, nil
 }
@@ -192,25 +192,25 @@ func (c *controller) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (
 		seen[w] = true
 		limits[i] = m
 	}
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
 	now := c.now().UTC()
 	p, err := c.plans.SavePlan(ctx, model.Plan{
-		ID: c.ids.NextID(), CreatedAt: now, UpdatedAt: now, ServiceID: s.ID, Name: rq.Name, Limits: limits,
+		ID: c.ids.NextID(), CreatedAt: now, UpdatedAt: now, ProductID: s.ID, Name: rq.Name, Limits: limits,
 	}, c.ids.NextID)
 	if err != nil {
 		return nil, fmt.Errorf("save plan: %w", err)
 	}
 	return &entity.SavePlanResponse{
-		Service: mappermodel.FromServiceModelToServiceEntity(s),
+		Product: mappermodel.FromProductModelToProductEntity(s),
 		Plan:    mappermodel.FromPlanModelToPlanEntity(p),
 	}, nil
 }
 
 func (c *controller) DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error) {
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +233,7 @@ func (c *controller) AssignPlan(ctx context.Context, rq *entity.AssignPlanReques
 	if len(rq.UserID) > _maxSubjectLen {
 		return nil, ErrInvalidUser
 	}
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func (c *controller) AssignPlan(ctx context.Context, rq *entity.AssignPlanReques
 		return nil, fmt.Errorf("assign plan: %w", err)
 	}
 	return &entity.AssignPlanResponse{
-		Service: mappermodel.FromServiceModelToServiceEntity(s), OrgID: rq.OrgID, UserID: rq.UserID, Plan: rq.Plan,
+		Product: mappermodel.FromProductModelToProductEntity(s), OrgID: rq.OrgID, UserID: rq.UserID, Plan: rq.Plan,
 	}, nil
 }
 
@@ -266,7 +266,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 	if requestID == "" {
 		requestID = rand.Text()
 	}
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +274,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 	b, e, err := c.credits.CreateGrant(ctx, model.CreditBucket{
 		ID:         c.ids.NextID(),
 		CreatedAt:  now,
-		ServiceID:  s.ID,
+		ProductID:  s.ID,
 		OrgID:      rq.OrgID,
 		UserID:     rq.UserID,
 		BucketType: model.BucketTypeGrant,
@@ -284,7 +284,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 	}, model.LedgerEntry{
 		ID:        c.ids.NextID(),
 		CreatedAt: now,
-		ServiceID: s.ID,
+		ProductID: s.ID,
 		OrgID:     rq.OrgID,
 		UserID:    rq.UserID,
 		EntryType: model.EntryTypeGrant,
@@ -299,14 +299,14 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 		return nil, fmt.Errorf("create grant: %w", err)
 	}
 	return &entity.CreateGrantResponse{
-		Service:     mappermodel.FromServiceModelToServiceEntity(s),
+		Product:     mappermodel.FromProductModelToProductEntity(s),
 		Bucket:      mappermodel.FromCreditBucketModelToCreditBucketEntity(b),
 		LedgerEntry: mappermodel.FromLedgerEntryModelToLedgerEntryEntity(e),
 	}, nil
 }
 
-func (c *controller) SetServiceDefaults(ctx context.Context, rq *entity.SetServiceDefaultsRequest) (*entity.SetServiceDefaultsResponse, error) {
-	s, err := c.findService(ctx, rq.ServiceName)
+func (c *controller) SetProductDefaults(ctx context.Context, rq *entity.SetProductDefaultsRequest) (*entity.SetProductDefaultsResponse, error) {
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -317,31 +317,31 @@ func (c *controller) SetServiceDefaults(ctx context.Context, rq *entity.SetServi
 	if err != nil {
 		return nil, fmt.Errorf("set default plan: %w", err)
 	}
-	return &entity.SetServiceDefaultsResponse{Service: mappermodel.FromServiceModelToServiceEntity(s), Plan: rq.Plan}, nil
+	return &entity.SetProductDefaultsResponse{Product: mappermodel.FromProductModelToProductEntity(s), Plan: rq.Plan}, nil
 }
 
-func (c *controller) ListServices(ctx context.Context, _ *entity.ListServicesRequest) (*entity.ListServicesResponse, error) {
-	services, err := c.services.ListServices(ctx)
+func (c *controller) ListProducts(ctx context.Context, _ *entity.ListProductsRequest) (*entity.ListProductsResponse, error) {
+	products, err := c.products.ListProducts(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("list services: %w", err)
+		return nil, fmt.Errorf("list products: %w", err)
 	}
-	keys, err := c.services.ListServiceAPIKeys(ctx)
+	keys, err := c.products.ListProductAPIKeys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list api keys: %w", err)
 	}
-	byService := make(map[int64][]entity.ServiceAPIKey, len(services))
+	byProduct := make(map[int64][]entity.ProductAPIKey, len(products))
 	for _, k := range keys {
-		byService[k.ServiceID] = append(byService[k.ServiceID], mappermodel.FromServiceAPIKeyModelToServiceAPIKeyEntity(k))
+		byProduct[k.ProductID] = append(byProduct[k.ProductID], mappermodel.FromProductAPIKeyModelToProductAPIKeyEntity(k))
 	}
-	rs := &entity.ListServicesResponse{Services: make([]entity.ServiceWithKeys, 0, len(services))}
-	for _, s := range services {
+	rs := &entity.ListProductsResponse{Products: make([]entity.ProductWithKeys, 0, len(products))}
+	for _, s := range products {
 		plans, err := c.plans.ListPlans(ctx, s.ID)
 		if err != nil {
 			return nil, fmt.Errorf("list plans: %w", err)
 		}
-		rs.Services = append(rs.Services, entity.ServiceWithKeys{
-			Service: mappermodel.FromServiceModelToServiceEntity(s),
-			APIKeys: byService[s.ID],
+		rs.Products = append(rs.Products, entity.ProductWithKeys{
+			Product: mappermodel.FromProductModelToProductEntity(s),
+			APIKeys: byProduct[s.ID],
 			Plans:   mappermodel.FromPlanModelsToPlanEntities(plans),
 		})
 	}
@@ -349,7 +349,7 @@ func (c *controller) ListServices(ctx context.Context, _ *entity.ListServicesReq
 }
 
 func (c *controller) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRequest) (*entity.ListOrgUsageResponse, error) {
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +357,7 @@ func (c *controller) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRe
 	if err != nil {
 		return nil, fmt.Errorf("list org usage: %w", err)
 	}
-	rs := &entity.ListOrgUsageResponse{Service: mappermodel.FromServiceModelToServiceEntity(s), Orgs: make([]entity.OrgUsage, 0, len(orgs))}
+	rs := &entity.ListOrgUsageResponse{Product: mappermodel.FromProductModelToProductEntity(s), Orgs: make([]entity.OrgUsage, 0, len(orgs))}
 	for _, o := range orgs {
 		rs.Orgs = append(rs.Orgs, entity.OrgUsage{OrgID: o.OrgID, Plan: planName(o.Plan), Custom: o.Custom, Windows: windowUsages(o.Windows)})
 	}
@@ -368,7 +368,7 @@ func (c *controller) ListUserUsage(ctx context.Context, rq *entity.ListUserUsage
 	if rq.OrgID != "" && !validSubject(rq.OrgID) {
 		return nil, ErrInvalidOrg
 	}
-	s, err := c.findService(ctx, rq.ServiceName)
+	s, err := c.findProduct(ctx, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +377,7 @@ func (c *controller) ListUserUsage(ctx context.Context, rq *entity.ListUserUsage
 	if err != nil {
 		return nil, fmt.Errorf("list user usage: %w", err)
 	}
-	rs := &entity.ListUserUsageResponse{Service: mappermodel.FromServiceModelToServiceEntity(s), Truncated: len(users) > MaxUsageUsers}
+	rs := &entity.ListUserUsageResponse{Product: mappermodel.FromProductModelToProductEntity(s), Truncated: len(users) > MaxUsageUsers}
 	users = users[:min(len(users), MaxUsageUsers)]
 	rs.Users = make([]entity.UserUsage, 0, len(users))
 	for _, u := range users {
@@ -416,13 +416,13 @@ func GrantExpiry(t time.Time) time.Time {
 	return time.Date(y, m+1, d+1, 0, 0, 0, 0, time.UTC)
 }
 
-func (c *controller) findService(ctx context.Context, name string) (model.Service, error) {
-	s, err := c.services.FindServiceByName(ctx, name)
+func (c *controller) findProduct(ctx context.Context, name string) (model.Product, error) {
+	s, err := c.products.FindProductByName(ctx, name)
 	if errors.Is(err, repository.ErrNotFound) {
-		return model.Service{}, ErrServiceNotFound
+		return model.Product{}, ErrProductNotFound
 	}
 	if err != nil {
-		return model.Service{}, fmt.Errorf("find service: %w", err)
+		return model.Product{}, fmt.Errorf("find product: %w", err)
 	}
 	return s, nil
 }

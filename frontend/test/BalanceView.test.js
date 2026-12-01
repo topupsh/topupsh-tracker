@@ -12,7 +12,7 @@ import BalanceView from '../src/views/BalanceView.vue'
 import { fetchViewerBalance, listViewerLedger } from '../src/api'
 
 const BALANCE = {
-  service: 'mesher',
+  product: 'mesher',
   org: 'acme',
   user: 'bob',
   limited: true,

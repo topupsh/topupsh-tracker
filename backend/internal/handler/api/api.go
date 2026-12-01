@@ -20,7 +20,7 @@ import (
 	balancectrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/balance"
 	chargectrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/charge"
 	creditadminctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/creditadmin"
-	servicekeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/servicekey"
+	productkeyctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/productkey"
 	setupctrl "github.com/topupsh/topupsh-tracker/backend/internal/controller/setup"
 	mapper "github.com/topupsh/topupsh-tracker/backend/internal/mapper/api"
 )
@@ -52,11 +52,11 @@ type Params struct {
 	Auth  authctrl.Controller
 	Setup setupctrl.Controller
 	Admin adminctrl.Controller
-	// ServiceKeys issues and checks service API keys.
-	ServiceKeys servicekeyctrl.Controller
+	// ProductKeys issues and checks product API keys.
+	ProductKeys productkeyctrl.Controller
 	// CreditAdmin changes the admin's credit settings.
 	CreditAdmin creditadminctrl.Controller
-	// Charges spends and refunds credits for the services.
+	// Charges spends and refunds credits for the products.
 	Charges chargectrl.Controller
 	// Balances reads balances and the ledger and issues view tokens.
 	Balances balancectrl.Controller
@@ -79,7 +79,7 @@ func New(p Params) {
 	}
 	user := &User{controller: p.Auth}
 	admin := &Admin{controller: p.Admin}
-	serviceKey := &ServiceKey{controller: p.ServiceKeys}
+	productKey := &ProductKey{controller: p.ProductKeys}
 	creditAdmin := &CreditAdmin{controller: p.CreditAdmin}
 	charge := &Charge{controller: p.Charges}
 	balance := &Balance{controller: p.Balances}
@@ -110,26 +110,26 @@ func New(p Params) {
 	root := AuthenticateRoot(p.Setup)
 	r.Get("/setup/settings", root, setup.Get)
 	r.Put("/setup/settings", root, setup.Update)
-	r.Get("/services", root, creditAdmin.ListServices)
-	r.Post("/services/:service/keys", root, serviceKey.Create)
-	r.Delete("/services/:service/keys/:id", root, serviceKey.Delete)
-	r.Put("/services/:service/enabled", root, creditAdmin.UpdateServiceEnabled)
-	r.Put("/services/:service/defaults", root, creditAdmin.UpdateServiceDefaults)
-	r.Get("/services/:service/orgs", root, creditAdmin.ListOrgUsage)
-	r.Get("/services/:service/users", root, creditAdmin.ListUserUsage)
-	r.Get("/services/:service/plans", root, creditAdmin.ListPlans)
-	r.Put("/services/:service/plans/:plan", root, creditAdmin.UpdatePlan)
-	r.Delete("/services/:service/plans/:plan", root, creditAdmin.DeletePlan)
+	r.Get("/products", root, creditAdmin.ListProducts)
+	r.Post("/products/:product/keys", root, productKey.Create)
+	r.Delete("/products/:product/keys/:id", root, productKey.Delete)
+	r.Put("/products/:product/enabled", root, creditAdmin.UpdateProductEnabled)
+	r.Put("/products/:product/defaults", root, creditAdmin.UpdateProductDefaults)
+	r.Get("/products/:product/orgs", root, creditAdmin.ListOrgUsage)
+	r.Get("/products/:product/users", root, creditAdmin.ListUserUsage)
+	r.Get("/products/:product/plans", root, creditAdmin.ListPlans)
+	r.Put("/products/:product/plans/:plan", root, creditAdmin.UpdatePlan)
+	r.Delete("/products/:product/plans/:plan", root, creditAdmin.DeletePlan)
 	r.Put("/orgs/:org/plan", root, creditAdmin.UpdatePlanAssignment)
 	r.Put("/orgs/:org/users/:user/plan", root, creditAdmin.UpdatePlanAssignment)
 	r.Post("/grants", root, creditAdmin.CreateGrant)
 
-	svc := AuthenticateService(p.ServiceKeys)
-	r.Post("/charges", svc, charge.Create)
-	r.Post("/refunds", svc, charge.CreateRefund)
-	r.Post("/view-tokens", svc, balance.CreateViewToken)
+	product := AuthenticateProduct(p.ProductKeys)
+	r.Post("/charges", product, charge.Create)
+	r.Post("/refunds", product, charge.CreateRefund)
+	r.Post("/view-tokens", product, balance.CreateViewToken)
 
-	reader := AuthenticateReader(p.ServiceKeys, p.Setup, p.Balances)
+	reader := AuthenticateReader(p.ProductKeys, p.Setup, p.Balances)
 	r.Get("/balances", reader, balance.Get)
 	r.Get("/ledger", reader, balance.ListLedgerEntries)
 

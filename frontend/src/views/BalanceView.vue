@@ -5,8 +5,8 @@
 -->
 
 <script setup>
-// A service's user sees their own credits here, read-only. They have no
-// topup.sh account: the service links them to /balance#token=<view token>.
+// A product's user sees their own credits here, read-only. They have no
+// topup.sh account: the product links them to /balance#token=<view token>.
 // The token moves to sessionStorage and out of the address bar, and reads
 // stop working when it expires (an hour after it was issued).
 import { onMounted, ref } from 'vue'
@@ -140,7 +140,7 @@ onMounted(load)
         <div class="min-w-0">
           <h1 class="text-lg font-bold text-gray-900 dark:text-zinc-100 tracking-tight">Your credits</h1>
           <p v-if="phase === 'ready'" class="text-xs text-gray-500 dark:text-zinc-400 truncate" data-test="balance-subject">
-            {{ balance.service }} · <span class="font-mono">{{ balance.user }}</span> in <span class="font-mono">{{ balance.org }}</span>
+            {{ balance.product }} · <span class="font-mono">{{ balance.user }}</span> in <span class="font-mono">{{ balance.org }}</span>
           </p>
         </div>
       </header>
@@ -155,11 +155,11 @@ onMounted(load)
       <section v-else-if="phase !== 'ready'" :class="[CARD, 'p-8 text-center']" role="alert" :data-test="`balance-${phase}`">
         <template v-if="phase === 'missing'">
           <h2 class="text-sm font-bold text-gray-900 dark:text-zinc-100">Open this page from your app</h2>
-          <p class="mt-1.5 text-xs text-gray-500 dark:text-zinc-400">Your credits are shown through a link from the service you use, such as mesher.</p>
+          <p class="mt-1.5 text-xs text-gray-500 dark:text-zinc-400">Your credits are shown through a link from the product you use, such as mesher.</p>
         </template>
         <template v-else-if="phase === 'expired'">
           <h2 class="text-sm font-bold text-gray-900 dark:text-zinc-100">This link has expired</h2>
-          <p class="mt-1.5 text-xs text-gray-500 dark:text-zinc-400">Links to your credits work for an hour. Open your credits again from the service you use.</p>
+          <p class="mt-1.5 text-xs text-gray-500 dark:text-zinc-400">Links to your credits work for an hour. Open your credits again from the product you use.</p>
         </template>
         <template v-else>
           <h2 class="text-sm font-bold text-gray-900 dark:text-zinc-100">Your credits couldn't be loaded</h2>
@@ -173,7 +173,7 @@ onMounted(load)
           class="rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 text-xs text-gray-500 dark:text-zinc-400"
           data-test="balance-unlimited"
         >
-          {{ balance.service }} doesn't limit credits right now, so nothing is being counted against you.
+          {{ balance.product }} doesn't limit credits right now, so nothing is being counted against you.
         </p>
 
         <div class="grid grid-cols-2 gap-3">

@@ -14,63 +14,63 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/view"
 )
 
-// FromHTTPRequestToSetServiceEnabledRequestEntity reads PUT
-// /api/v1/services/:service/enabled; enabled is required.
-func FromHTTPRequestToSetServiceEnabledRequestEntity(c fiber.Ctx) *entity.SetServiceEnabledRequest {
-	var rq view.SetServiceEnabledRequest
-	name := c.Params("service")
+// FromHTTPRequestToSetProductEnabledRequestEntity reads PUT
+// /api/v1/products/:product/enabled; enabled is required.
+func FromHTTPRequestToSetProductEnabledRequestEntity(c fiber.Ctx) *entity.SetProductEnabledRequest {
+	var rq view.SetProductEnabledRequest
+	name := c.Params("product")
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || name == "" || rq.Enabled == nil {
 		return nil
 	}
-	return &entity.SetServiceEnabledRequest{ServiceName: name, Enabled: *rq.Enabled}
+	return &entity.SetProductEnabledRequest{ProductName: name, Enabled: *rq.Enabled}
 }
 
-// FromSetServiceEnabledResponseEntityToHTTPResponse renders the service.
-func FromSetServiceEnabledResponseEntityToHTTPResponse(rs *entity.SetServiceEnabledResponse) []byte {
-	return marshal(FromServiceEntityToServiceView(rs.Service))
+// FromSetProductEnabledResponseEntityToHTTPResponse renders the product.
+func FromSetProductEnabledResponseEntityToHTTPResponse(rs *entity.SetProductEnabledResponse) []byte {
+	return marshal(FromProductEntityToProductView(rs.Product))
 }
 
-// FromServiceEntityToServiceView maps a service to its JSON form.
-func FromServiceEntityToServiceView(e entity.Service) view.Service {
-	return view.Service{Name: e.Name, Enabled: e.Enabled}
+// FromProductEntityToProductView maps a product to its JSON form.
+func FromProductEntityToProductView(e entity.Product) view.Product {
+	return view.Product{Name: e.Name, Enabled: e.Enabled}
 }
 
-// FromHTTPRequestToSetServiceDefaultsRequestEntity reads PUT
-// /services/{service}/defaults; a missing or null plan is none.
-func FromHTTPRequestToSetServiceDefaultsRequestEntity(c fiber.Ctx) *entity.SetServiceDefaultsRequest {
-	var rq view.SetServiceDefaultsRequest
-	name := c.Params("service")
+// FromHTTPRequestToSetProductDefaultsRequestEntity reads PUT
+// /products/{product}/defaults; a missing or null plan is none.
+func FromHTTPRequestToSetProductDefaultsRequestEntity(c fiber.Ctx) *entity.SetProductDefaultsRequest {
+	var rq view.SetProductDefaultsRequest
+	name := c.Params("product")
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || name == "" {
 		return nil
 	}
-	return &entity.SetServiceDefaultsRequest{ServiceName: name, Plan: fromOptional(rq.Plan)}
+	return &entity.SetProductDefaultsRequest{ProductName: name, Plan: fromOptional(rq.Plan)}
 }
 
-func FromSetServiceDefaultsResponseEntityToHTTPResponse(rs *entity.SetServiceDefaultsResponse) []byte {
-	return marshal(view.ServiceDefaults{Service: rs.Service.Name, DefaultPlan: optional(rs.Plan)})
+func FromSetProductDefaultsResponseEntityToHTTPResponse(rs *entity.SetProductDefaultsResponse) []byte {
+	return marshal(view.ProductDefaults{Product: rs.Product.Name, DefaultPlan: optional(rs.Plan)})
 }
 
 // FromHTTPRequestToListPlansRequestEntity reads GET
-// /api/v1/services/:service/plans.
+// /api/v1/products/:product/plans.
 func FromHTTPRequestToListPlansRequestEntity(c fiber.Ctx) *entity.ListPlansRequest {
-	name := c.Params("service")
+	name := c.Params("product")
 	if name == "" {
 		return nil
 	}
-	return &entity.ListPlansRequest{ServiceName: name}
+	return &entity.ListPlansRequest{ProductName: name}
 }
 
-// FromListPlansResponseEntityToHTTPResponse renders a service's plans.
+// FromListPlansResponseEntityToHTTPResponse renders a product's plans.
 func FromListPlansResponseEntityToHTTPResponse(rs *entity.ListPlansResponse) []byte {
-	return marshal(view.ListPlansResponse{Service: rs.Service.Name, Plans: FromPlanEntitiesToPlanViews(rs.Plans)})
+	return marshal(view.ListPlansResponse{Product: rs.Product.Name, Plans: FromPlanEntitiesToPlanViews(rs.Plans)})
 }
 
 // FromHTTPRequestToSavePlanRequestEntity reads PUT
-// /api/v1/services/:service/plans/:plan; limits are required, an empty
+// /api/v1/products/:product/plans/:plan; limits are required, an empty
 // list is no limit.
 func FromHTTPRequestToSavePlanRequestEntity(c fiber.Ctx) *entity.SavePlanRequest {
 	var rq view.SavePlanRequest
-	name, plan := c.Params("service"), c.Params("plan")
+	name, plan := c.Params("product"), c.Params("plan")
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || name == "" || plan == "" || rq.Limits == nil {
 		return nil
 	}
@@ -80,40 +80,40 @@ func FromHTTPRequestToSavePlanRequestEntity(c fiber.Ctx) *entity.SavePlanRequest
 			Scope: entity.LimitScope(l.Scope), Window: entity.WindowType(l.Window), Unit: entity.PeriodUnit(l.Unit), Count: l.Count, Credits: l.Credits,
 		}
 	}
-	return &entity.SavePlanRequest{ServiceName: name, Name: plan, Limits: limits}
+	return &entity.SavePlanRequest{ProductName: name, Name: plan, Limits: limits}
 }
 
 // FromSavePlanResponseEntityToHTTPResponse renders the saved plan.
 func FromSavePlanResponseEntityToHTTPResponse(rs *entity.SavePlanResponse) []byte {
-	return marshal(view.ServicePlan{Service: rs.Service.Name, Plan: FromPlanEntityToPlanView(rs.Plan)})
+	return marshal(view.ProductPlan{Product: rs.Product.Name, Plan: FromPlanEntityToPlanView(rs.Plan)})
 }
 
 // FromHTTPRequestToDeletePlanRequestEntity reads DELETE
-// /api/v1/services/:service/plans/:plan.
+// /api/v1/products/:product/plans/:plan.
 func FromHTTPRequestToDeletePlanRequestEntity(c fiber.Ctx) *entity.DeletePlanRequest {
-	name, plan := c.Params("service"), c.Params("plan")
+	name, plan := c.Params("product"), c.Params("plan")
 	if name == "" || plan == "" {
 		return nil
 	}
-	return &entity.DeletePlanRequest{ServiceName: name, Name: plan}
+	return &entity.DeletePlanRequest{ProductName: name, Name: plan}
 }
 
 // FromHTTPRequestToAssignPlanRequestEntity reads PUT
 // /api/v1/orgs/:org/plan and PUT /api/v1/orgs/:org/users/:user/plan;
-// service is required, a missing or null plan takes the org or user off
+// product is required, a missing or null plan takes the org or user off
 // its own.
 func FromHTTPRequestToAssignPlanRequestEntity(c fiber.Ctx) *entity.AssignPlanRequest {
 	var rq view.AssignPlanRequest
 	org := c.Params("org")
-	if err := json.Unmarshal(c.Body(), &rq); err != nil || org == "" || rq.Service == "" {
+	if err := json.Unmarshal(c.Body(), &rq); err != nil || org == "" || rq.Product == "" {
 		return nil
 	}
-	return &entity.AssignPlanRequest{ServiceName: rq.Service, OrgID: org, UserID: c.Params("user"), Plan: fromOptional(rq.Plan)}
+	return &entity.AssignPlanRequest{ProductName: rq.Product, OrgID: org, UserID: c.Params("user"), Plan: fromOptional(rq.Plan)}
 }
 
 // FromAssignPlanResponseEntityToHTTPResponse renders the assignment.
 func FromAssignPlanResponseEntityToHTTPResponse(rs *entity.AssignPlanResponse) []byte {
-	return marshal(view.PlanAssignment{Service: rs.Service.Name, Org: rs.OrgID, User: rs.UserID, Plan: optional(rs.Plan)})
+	return marshal(view.PlanAssignment{Product: rs.Product.Name, Org: rs.OrgID, User: rs.UserID, Plan: optional(rs.Plan)})
 }
 
 // FromPlanEntityToPlanView maps a plan to its JSON form.
@@ -179,39 +179,39 @@ func optionalTime(t *time.Time) *string {
 	return &s
 }
 
-func FromHTTPRequestToListServicesRequestEntity(fiber.Ctx) *entity.ListServicesRequest {
-	return &entity.ListServicesRequest{}
+func FromHTTPRequestToListProductsRequestEntity(fiber.Ctx) *entity.ListProductsRequest {
+	return &entity.ListProductsRequest{}
 }
 
-func FromListServicesResponseEntityToHTTPResponse(rs *entity.ListServicesResponse) []byte {
-	services := make([]view.ServiceDetail, 0, len(rs.Services))
-	for _, s := range rs.Services {
-		keys := make([]view.ServiceAPIKey, 0, len(s.APIKeys))
+func FromListProductsResponseEntityToHTTPResponse(rs *entity.ListProductsResponse) []byte {
+	products := make([]view.ProductDetail, 0, len(rs.Products))
+	for _, s := range rs.Products {
+		keys := make([]view.ProductAPIKey, 0, len(s.APIKeys))
 		for _, k := range s.APIKeys {
-			keys = append(keys, FromServiceAPIKeyEntityToServiceAPIKeyView(s.Service.Name, k))
+			keys = append(keys, FromProductAPIKeyEntityToProductAPIKeyView(s.Product.Name, k))
 		}
-		d := view.ServiceDetail{
-			Service:   FromServiceEntityToServiceView(s.Service),
-			CreatedAt: s.Service.CreatedAt.UTC().Format(time.RFC3339),
+		d := view.ProductDetail{
+			Product:   FromProductEntityToProductView(s.Product),
+			CreatedAt: s.Product.CreatedAt.UTC().Format(time.RFC3339),
 			APIKeys:   keys,
 			Plans:     FromPlanEntitiesToPlanViews(s.Plans),
 		}
 		for _, p := range s.Plans {
-			if s.Service.DefaultPlanID != nil && *s.Service.DefaultPlanID == p.ID {
+			if s.Product.DefaultPlanID != nil && *s.Product.DefaultPlanID == p.ID {
 				d.DefaultPlan = &p.Name
 			}
 		}
-		services = append(services, d)
+		products = append(products, d)
 	}
-	return marshal(view.ListServicesResponse{Services: services})
+	return marshal(view.ListProductsResponse{Products: products})
 }
 
 func FromHTTPRequestToListOrgUsageRequestEntity(c fiber.Ctx) *entity.ListOrgUsageRequest {
-	name := c.Params("service")
+	name := c.Params("product")
 	if name == "" {
 		return nil
 	}
-	return &entity.ListOrgUsageRequest{ServiceName: name}
+	return &entity.ListOrgUsageRequest{ProductName: name}
 }
 
 func FromListOrgUsageResponseEntityToHTTPResponse(rs *entity.ListOrgUsageResponse) []byte {
@@ -221,15 +221,15 @@ func FromListOrgUsageResponseEntityToHTTPResponse(rs *entity.ListOrgUsageRespons
 			Org: o.OrgID, Plan: optional(o.Plan), Custom: o.Custom, Windows: FromWindowUsageEntitiesToWindowUsageViews(o.Windows),
 		})
 	}
-	return marshal(view.ListOrgUsageResponse{Service: rs.Service.Name, Orgs: orgs})
+	return marshal(view.ListOrgUsageResponse{Product: rs.Product.Name, Orgs: orgs})
 }
 
 func FromHTTPRequestToListUserUsageRequestEntity(c fiber.Ctx) *entity.ListUserUsageRequest {
-	name := c.Params("service")
+	name := c.Params("product")
 	if name == "" {
 		return nil
 	}
-	return &entity.ListUserUsageRequest{ServiceName: name, OrgID: c.Query("org")}
+	return &entity.ListUserUsageRequest{ProductName: name, OrgID: c.Query("org")}
 }
 
 func FromListUserUsageResponseEntityToHTTPResponse(rs *entity.ListUserUsageResponse) []byte {
@@ -240,17 +240,17 @@ func FromListUserUsageResponseEntityToHTTPResponse(rs *entity.ListUserUsageRespo
 			Windows: FromWindowUsageEntitiesToWindowUsageViews(u.Windows), Grants: u.Grants,
 		})
 	}
-	return marshal(view.ListUserUsageResponse{Service: rs.Service.Name, Users: users, Truncated: rs.Truncated})
+	return marshal(view.ListUserUsageResponse{Product: rs.Product.Name, Users: users, Truncated: rs.Truncated})
 }
 
 // FromHTTPRequestToCreateGrantRequestEntity reads POST /api/v1/grants;
-// service is required, the controller checks the rest.
+// product is required, the controller checks the rest.
 func FromHTTPRequestToCreateGrantRequestEntity(c fiber.Ctx) *entity.CreateGrantRequest {
 	var rq view.CreateGrantRequest
-	if err := json.Unmarshal(c.Body(), &rq); err != nil || rq.Service == "" {
+	if err := json.Unmarshal(c.Body(), &rq); err != nil || rq.Product == "" {
 		return nil
 	}
-	return &entity.CreateGrantRequest{RequestID: rq.RequestID, ServiceName: rq.Service, OrgID: rq.Org, UserID: rq.User, Credits: rq.Credits}
+	return &entity.CreateGrantRequest{RequestID: rq.RequestID, ProductName: rq.Product, OrgID: rq.Org, UserID: rq.User, Credits: rq.Credits}
 }
 
 // FromCreateGrantResponseEntityToHTTPResponse renders the new grant.
@@ -258,7 +258,7 @@ func FromCreateGrantResponseEntityToHTTPResponse(rs *entity.CreateGrantResponse)
 	return marshal(view.Grant{
 		ID:           FromIDToBase62(rs.Bucket.ID),
 		RequestID:    rs.LedgerEntry.RequestID,
-		Service:      rs.Service.Name,
+		Product:      rs.Product.Name,
 		Org:          rs.Bucket.OrgID,
 		User:         rs.Bucket.UserID,
 		Credits:      rs.Bucket.Amount,

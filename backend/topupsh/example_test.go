@@ -14,7 +14,7 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/topupsh"
 )
 
-// A service charges before a tool call, refunds when the call fails, and
+// A product charges before a tool call, refunds when the call fails, and
 // decides itself what happens while topup.sh is unavailable.
 func Example() {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
