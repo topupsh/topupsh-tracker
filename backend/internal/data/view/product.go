@@ -5,10 +5,10 @@
 package view
 
 type (
-	// ServiceAPIKey is a service's API key without the key itself.
-	ServiceAPIKey struct {
+	// ProductAPIKey is a product's API key without the key itself.
+	ProductAPIKey struct {
 		ID      string `json:"id"`
-		Service string `json:"service"`
+		Product string `json:"product"`
 		// Prefix is the start of the key, to tell keys apart.
 		Prefix    string `json:"prefix"`
 		CreatedAt string `json:"createdAt"`
@@ -16,10 +16,10 @@ type (
 		RevokedAt string `json:"revokedAt,omitempty"`
 	}
 
-	// CreateServiceAPIKeyResponse carries a new key. Key is shown only
+	// CreateProductAPIKeyResponse carries a new key. Key is shown only
 	// here, once.
-	CreateServiceAPIKeyResponse struct {
-		APIKey ServiceAPIKey `json:"apiKey"`
+	CreateProductAPIKeyResponse struct {
+		APIKey ProductAPIKey `json:"apiKey"`
 		Key    string        `json:"key"`
 	}
 )

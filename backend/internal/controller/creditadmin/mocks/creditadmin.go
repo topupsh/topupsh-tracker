@@ -110,19 +110,19 @@ func (mr *MockControllerMockRecorder) ListPlans(ctx, rq interface{}) *gomock.Cal
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPlans", reflect.TypeOf((*MockController)(nil).ListPlans), ctx, rq)
 }
 
-// ListServices mocks base method.
-func (m *MockController) ListServices(ctx context.Context, rq *entity.ListServicesRequest) (*entity.ListServicesResponse, error) {
+// ListProducts mocks base method.
+func (m *MockController) ListProducts(ctx context.Context, rq *entity.ListProductsRequest) (*entity.ListProductsResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListServices", ctx, rq)
-	ret0, _ := ret[0].(*entity.ListServicesResponse)
+	ret := m.ctrl.Call(m, "ListProducts", ctx, rq)
+	ret0, _ := ret[0].(*entity.ListProductsResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// ListServices indicates an expected call of ListServices.
-func (mr *MockControllerMockRecorder) ListServices(ctx, rq interface{}) *gomock.Call {
+// ListProducts indicates an expected call of ListProducts.
+func (mr *MockControllerMockRecorder) ListProducts(ctx, rq interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListServices", reflect.TypeOf((*MockController)(nil).ListServices), ctx, rq)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListProducts", reflect.TypeOf((*MockController)(nil).ListProducts), ctx, rq)
 }
 
 // ListUserUsage mocks base method.
@@ -155,32 +155,32 @@ func (mr *MockControllerMockRecorder) SavePlan(ctx, rq interface{}) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SavePlan", reflect.TypeOf((*MockController)(nil).SavePlan), ctx, rq)
 }
 
-// SetServiceDefaults mocks base method.
-func (m *MockController) SetServiceDefaults(ctx context.Context, rq *entity.SetServiceDefaultsRequest) (*entity.SetServiceDefaultsResponse, error) {
+// SetProductDefaults mocks base method.
+func (m *MockController) SetProductDefaults(ctx context.Context, rq *entity.SetProductDefaultsRequest) (*entity.SetProductDefaultsResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetServiceDefaults", ctx, rq)
-	ret0, _ := ret[0].(*entity.SetServiceDefaultsResponse)
+	ret := m.ctrl.Call(m, "SetProductDefaults", ctx, rq)
+	ret0, _ := ret[0].(*entity.SetProductDefaultsResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// SetServiceDefaults indicates an expected call of SetServiceDefaults.
-func (mr *MockControllerMockRecorder) SetServiceDefaults(ctx, rq interface{}) *gomock.Call {
+// SetProductDefaults indicates an expected call of SetProductDefaults.
+func (mr *MockControllerMockRecorder) SetProductDefaults(ctx, rq interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetServiceDefaults", reflect.TypeOf((*MockController)(nil).SetServiceDefaults), ctx, rq)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetProductDefaults", reflect.TypeOf((*MockController)(nil).SetProductDefaults), ctx, rq)
 }
 
-// SetServiceEnabled mocks base method.
-func (m *MockController) SetServiceEnabled(ctx context.Context, rq *entity.SetServiceEnabledRequest) (*entity.SetServiceEnabledResponse, error) {
+// SetProductEnabled mocks base method.
+func (m *MockController) SetProductEnabled(ctx context.Context, rq *entity.SetProductEnabledRequest) (*entity.SetProductEnabledResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetServiceEnabled", ctx, rq)
-	ret0, _ := ret[0].(*entity.SetServiceEnabledResponse)
+	ret := m.ctrl.Call(m, "SetProductEnabled", ctx, rq)
+	ret0, _ := ret[0].(*entity.SetProductEnabledResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// SetServiceEnabled indicates an expected call of SetServiceEnabled.
-func (mr *MockControllerMockRecorder) SetServiceEnabled(ctx, rq interface{}) *gomock.Call {
+// SetProductEnabled indicates an expected call of SetProductEnabled.
+func (mr *MockControllerMockRecorder) SetProductEnabled(ctx, rq interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetServiceEnabled", reflect.TypeOf((*MockController)(nil).SetServiceEnabled), ctx, rq)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetProductEnabled", reflect.TypeOf((*MockController)(nil).SetProductEnabled), ctx, rq)
 }

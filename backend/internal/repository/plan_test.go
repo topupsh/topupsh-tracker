@@ -21,7 +21,7 @@ func newPlanDB(t *testing.T) (*gorm.DB, PlanRepository) {
 	return db, NewPlanRepository(db)
 }
 
-// assignmentOf returns the plan ID of service 1's org o1, or of its user,
+// assignmentOf returns the plan ID of product 1's org o1, or of its user,
 // and whether there is one.
 func assignmentOf(t *testing.T, db *gorm.DB, user string) (int64, bool) {
 	t.Helper()
@@ -30,7 +30,7 @@ func assignmentOf(t *testing.T, db *gorm.DB, user string) (int64, bool) {
 		userID = UserMappingID(1, "o1", user)
 	}
 	var as []model.PlanAssignment
-	require.NoError(t, db.Where("service_id = 1 AND org_mapping_id = ? AND user_mapping_id = ?", OrgMappingID(1, "o1"), userID).Find(&as).Error)
+	require.NoError(t, db.Where("product_id = 1 AND org_mapping_id = ? AND user_mapping_id = ?", OrgMappingID(1, "o1"), userID).Find(&as).Error)
 	if len(as) == 0 {
 		return 0, false
 	}
@@ -45,7 +45,7 @@ func TestPlanRepository_SaveAndList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, plans)
 
-	pro, err := repo.SavePlan(ctx, model.Plan{ID: 10, ServiceID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(100), userSession5h(0), orgMonth(1000)}}, idsFrom(100))
+	pro, err := repo.SavePlan(ctx, model.Plan{ID: 10, ProductID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(100), userSession5h(0), orgMonth(1000)}}, idsFrom(100))
 	require.NoError(t, err)
 	assert.Equal(t, int64(10), pro.ID)
 	require.Len(t, pro.Limits, 3)
@@ -57,7 +57,7 @@ func TestPlanRepository_SaveAndList(t *testing.T) {
 	}
 
 	// Saving again keeps the plan and replaces its limits.
-	pro, err = repo.SavePlan(ctx, model.Plan{ID: 11, ServiceID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(200)}}, idsFrom(200))
+	pro, err = repo.SavePlan(ctx, model.Plan{ID: 11, ProductID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(200)}}, idsFrom(200))
 	require.NoError(t, err)
 	assert.Equal(t, int64(10), pro.ID)
 	require.Len(t, pro.Limits, 1)
@@ -66,12 +66,12 @@ func TestPlanRepository_SaveAndList(t *testing.T) {
 	require.NoError(t, db.Model(&model.PlanLimit{}).Count(&n).Error)
 	assert.Equal(t, int64(1), n, "the old limits are gone")
 
-	ultra, err := repo.SavePlan(ctx, model.Plan{ID: 12, ServiceID: 1, Name: "ultra"}, idsFrom(300))
+	ultra, err := repo.SavePlan(ctx, model.Plan{ID: 12, ProductID: 1, Name: "ultra"}, idsFrom(300))
 	require.NoError(t, err)
 	assert.Empty(t, ultra.Limits, "a plan without limits is unlimited")
-	_, err = NewServiceRepository(db).FindOrCreateService(ctx, model.Service{ID: 2, Name: "tmphost"})
+	_, err = NewProductRepository(db).FindOrCreateProduct(ctx, model.Product{ID: 2, Name: "tmphost"})
 	require.NoError(t, err)
-	_, err = repo.SavePlan(ctx, model.Plan{ID: 13, ServiceID: 2, Name: "pro", Limits: []model.PlanLimit{userWeek(1)}}, idsFrom(400))
+	_, err = repo.SavePlan(ctx, model.Plan{ID: 13, ProductID: 2, Name: "pro", Limits: []model.PlanLimit{userWeek(1)}}, idsFrom(400))
 	require.NoError(t, err)
 
 	plans, err = repo.ListPlans(ctx, 1)
@@ -81,11 +81,11 @@ func TestPlanRepository_SaveAndList(t *testing.T) {
 	assert.Len(t, plans[0].Limits, 1)
 	assert.Empty(t, plans[1].Limits)
 
-	_, err = repo.SavePlan(ctx, model.Plan{ID: 14, ServiceID: 9, Name: "pro"}, idsFrom(500))
+	_, err = repo.SavePlan(ctx, model.Plan{ID: 14, ProductID: 9, Name: "pro"}, idsFrom(500))
 	assert.ErrorIs(t, err, ErrNotFound)
 
 	fixed5h := lim(model.LimitScopeUser, model.WindowTypeFixed, model.PeriodUnitHour, 5, 1)
-	both, err := repo.SavePlan(ctx, model.Plan{ID: 15, ServiceID: 1, Name: "both", Limits: []model.PlanLimit{userSession5h(1), fixed5h, userWeek(9), lim(model.LimitScopeUser, model.WindowTypeFixed, model.PeriodUnitHour, 1, 1)}}, idsFrom(600))
+	both, err := repo.SavePlan(ctx, model.Plan{ID: 15, ProductID: 1, Name: "both", Limits: []model.PlanLimit{userSession5h(1), fixed5h, userWeek(9), lim(model.LimitScopeUser, model.WindowTypeFixed, model.PeriodUnitHour, 1, 1)}}, idsFrom(600))
 	require.NoError(t, err)
 	got := make([][2]int32, len(both.Limits))
 	for i, l := range both.Limits {
@@ -135,14 +135,14 @@ func TestPlanRepository_SetDefaultPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, s.DefaultPlanID)
 	assert.Equal(t, pro.ID, *s.DefaultPlanID)
-	stored, err := NewServiceRepository(db).FindServiceByName(ctx, "mesher")
+	stored, err := NewProductRepository(db).FindProductByName(ctx, "mesher")
 	require.NoError(t, err)
 	assert.Equal(t, s.DefaultPlanID, stored.DefaultPlanID)
 
 	s, err = repo.SetDefaultPlan(ctx, 1, "")
 	require.NoError(t, err)
 	assert.Nil(t, s.DefaultPlanID)
-	stored, err = NewServiceRepository(db).FindServiceByName(ctx, "mesher")
+	stored, err = NewProductRepository(db).FindProductByName(ctx, "mesher")
 	require.NoError(t, err)
 	assert.Nil(t, stored.DefaultPlanID, "NULL is written")
 
@@ -186,7 +186,7 @@ func TestPlanRepository_DBErrors(t *testing.T) {
 	}{
 		"list": {withPro, func(repo PlanRepository) error { _, err := repo.ListPlans(ctx, 1); return err }},
 		"save": {noSetup, func(repo PlanRepository) error {
-			_, err := repo.SavePlan(ctx, model.Plan{ID: 10, ServiceID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(1)}}, idsFrom(100))
+			_, err := repo.SavePlan(ctx, model.Plan{ID: 10, ProductID: 1, Name: "pro", Limits: []model.PlanLimit{userWeek(1)}}, idsFrom(100))
 			return err
 		}},
 		"delete": {withPro, func(repo PlanRepository) error { return repo.DeletePlan(ctx, 1, "pro") }},

@@ -28,19 +28,19 @@ func asReader(locals map[string]any, fn func(c fiber.Ctx)) func(c fiber.Ctx) {
 }
 
 func TestFromHTTPRequestToGetBalanceRequestEntity(t *testing.T) {
-	viewer := entity.Viewer{ServiceID: 7, OrgID: "o1", UserID: "u1"}
+	viewer := entity.Viewer{ProductID: 7, OrgID: "o1", UserID: "u1"}
 	read := func(locals map[string]any) *entity.GetBalanceRequest {
 		var got *entity.GetBalanceRequest
-		run(t, "/balances", httptest.NewRequest(http.MethodGet, "/balances?service=s&org=o&user=u", nil), asReader(locals, func(c fiber.Ctx) {
+		run(t, "/balances", httptest.NewRequest(http.MethodGet, "/balances?product=s&org=o&user=u", nil), asReader(locals, func(c fiber.Ctx) {
 			got = FromHTTPRequestToGetBalanceRequestEntity(c)
 		}))
 		return got
 	}
-	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{ServiceID: 7}, ServiceName: "s", OrgID: "o", UserID: "u"},
-		read(map[string]any{LocalServiceID: int64(7)}))
-	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{Viewer: &viewer}, ServiceName: "s", OrgID: "o", UserID: "u"},
+	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{ProductID: 7}, ProductName: "s", OrgID: "o", UserID: "u"},
+		read(map[string]any{LocalProductID: int64(7)}))
+	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{Viewer: &viewer}, ProductName: "s", OrgID: "o", UserID: "u"},
 		read(map[string]any{LocalViewer: viewer}), "the controller rejects a viewer's filters")
-	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{Root: true}, ServiceName: "s", OrgID: "o", UserID: "u"},
+	assert.Equal(t, &entity.GetBalanceRequest{Reader: entity.Reader{Root: true}, ProductName: "s", OrgID: "o", UserID: "u"},
 		read(map[string]any{LocalRoot: true}))
 	assert.Nil(t, read(nil), "no authenticated reader")
 	assert.Nil(t, read(map[string]any{LocalRoot: false}))
@@ -55,8 +55,8 @@ func TestFromHTTPRequestToListLedgerEntriesRequestEntity(t *testing.T) {
 		return got
 	}
 	assert.Equal(t, &entity.ListLedgerEntriesRequest{
-		Reader: entity.Reader{Root: true}, ServiceName: "s", OrgID: "o", UserID: "u", Cursor: 62, Limit: 5,
-	}, read("/ledger?service=s&org=o&user=u&cursor=10&limit=5"))
+		Reader: entity.Reader{Root: true}, ProductName: "s", OrgID: "o", UserID: "u", Cursor: 62, Limit: 5,
+	}, read("/ledger?product=s&org=o&user=u&cursor=10&limit=5"))
 	assert.Equal(t, &entity.ListLedgerEntriesRequest{Reader: entity.Reader{Root: true}}, read("/ledger"))
 	assert.Nil(t, read("/ledger?limit=0"))
 	assert.Nil(t, read("/ledger?cursor=0"))
@@ -70,38 +70,38 @@ func TestFromHTTPRequestToListLedgerEntriesRequestEntity(t *testing.T) {
 
 func TestFromListLedgerEntriesResponseEntityToHTTPResponse(t *testing.T) {
 	got := FromListLedgerEntriesResponseEntityToHTTPResponse(&entity.ListLedgerEntriesResponse{Entries: []entity.LedgerEntry{{
-		ID: 1, ServiceName: "mesher", OrgID: "o1", UserID: "u1", Kind: entity.LedgerKindGrant, Amount: 5, BalanceAfter: 5,
+		ID: 1, ProductName: "mesher", OrgID: "o1", UserID: "u1", Kind: entity.LedgerKindGrant, Amount: 5, BalanceAfter: 5,
 		Actor: entity.ActorKindAdmin, CreatedAt: time.Date(2026, 11, 21, 12, 0, 0, 0, time.FixedZone("x", 3600)),
 	}}})
-	assert.JSONEq(t, `{"entries":[{"id":"00000000001","service":"mesher","org":"o1","user":"u1","kind":"grant",
+	assert.JSONEq(t, `{"entries":[{"id":"00000000001","product":"mesher","org":"o1","user":"u1","kind":"grant",
 		"amount":5,"balanceAfter":5,"actor":"root","createdAt":"2026-11-21T11:00:00Z"}]}`, string(got))
 
 	for actor, want := range map[entity.ActorKind]string{
-		entity.ActorKindService: "mesher", entity.ActorKindAdmin: "root", entity.ActorKindScheduler: "scheduler",
+		entity.ActorKindProduct: "mesher", entity.ActorKindAdmin: "root", entity.ActorKindScheduler: "scheduler",
 	} {
-		assert.Equal(t, want, actorName(entity.LedgerEntry{ServiceName: "mesher", Actor: actor}), actor)
+		assert.Equal(t, want, actorName(entity.LedgerEntry{ProductName: "mesher", Actor: actor}), actor)
 	}
 }
 
 func TestFromGetBalanceResponseEntityToHTTPResponse_Unlimited(t *testing.T) {
 	got := FromGetBalanceResponseEntityToHTTPResponse(&entity.GetBalanceResponse{Balance: entity.Balance{
-		Service: entity.Service{Name: "mesher"}, OrgID: "o1", UserID: "u1", Plan: "ultra",
+		Product: entity.Product{Name: "mesher"}, OrgID: "o1", UserID: "u1", Plan: "ultra",
 	}})
-	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":false,"balance":0,"available":null,
+	assert.JSONEq(t, `{"product":"mesher","org":"o1","user":"u1","limited":false,"balance":0,"available":null,
 		"plan":"ultra","windows":[],"grants":[]}`, string(got))
 }
 
 func TestFromHTTPRequestToCreateViewTokenRequestEntity(t *testing.T) {
-	read := func(serviceID any, body string) *entity.CreateViewTokenRequest {
+	read := func(productID any, body string) *entity.CreateViewTokenRequest {
 		var got *entity.CreateViewTokenRequest
-		run(t, "/view-tokens", httptest.NewRequest(http.MethodGet, "/view-tokens", strings.NewReader(body)), asService(serviceID, func(c fiber.Ctx) {
+		run(t, "/view-tokens", httptest.NewRequest(http.MethodGet, "/view-tokens", strings.NewReader(body)), asProduct(productID, func(c fiber.Ctx) {
 			got = FromHTTPRequestToCreateViewTokenRequestEntity(c)
 		}))
 		return got
 	}
-	assert.Equal(t, &entity.CreateViewTokenRequest{ServiceID: 7, OrgID: "o1", UserID: "u1"}, read(int64(7), `{"org":"o1","user":"u1"}`))
+	assert.Equal(t, &entity.CreateViewTokenRequest{ProductID: 7, OrgID: "o1", UserID: "u1"}, read(int64(7), `{"org":"o1","user":"u1"}`))
 	assert.Nil(t, read(int64(7), `nope`))
-	assert.Nil(t, read(nil, `{"org":"o1","user":"u1"}`), "no authenticated service")
+	assert.Nil(t, read(nil, `{"org":"o1","user":"u1"}`), "no authenticated product")
 }
 
 func TestFromHTTPRequestToAuthenticateViewerRequestEntity(t *testing.T) {
@@ -123,7 +123,7 @@ func TestFromGetBalanceResponseEntityToHTTPResponse(t *testing.T) {
 	eleven := int64(11)
 	start, end := time.Date(2026, 11, 1, 0, 0, 0, 0, time.FixedZone("x", 3600)), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	got := FromGetBalanceResponseEntityToHTTPResponse(&entity.GetBalanceResponse{Balance: entity.Balance{
-		Service: entity.Service{Name: "mesher", Enabled: true}, OrgID: "o1", UserID: "u1", Credits: 6, Available: &eleven, Plan: "team",
+		Product: entity.Product{Name: "mesher", Enabled: true}, OrgID: "o1", UserID: "u1", Credits: 6, Available: &eleven, Plan: "team",
 		Windows: []entity.WindowUsage{
 			{Limit: entity.PlanLimit{Scope: "org", Window: "fixed", Unit: "month", Count: 1, Credits: 100}, Used: 95, Remaining: 5, StartedAt: &start, ResetsAt: &end},
 			{Limit: entity.PlanLimit{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10}, Remaining: 10},
@@ -133,7 +133,7 @@ func TestFromGetBalanceResponseEntityToHTTPResponse(t *testing.T) {
 			CreatedAt: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC),
 		}},
 	}})
-	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":true,"balance":6,"available":11,"plan":"team",
+	assert.JSONEq(t, `{"product":"mesher","org":"o1","user":"u1","limited":true,"balance":6,"available":11,"plan":"team",
 		"windows":[
 			{"scope":"org","window":"fixed","unit":"month","count":1,"credits":100,"used":95,"remaining":5,"startedAt":"2026-10-31T23:00:00Z","resetsAt":"2026-12-01T00:00:00Z"},
 			{"scope":"user","window":"session","unit":"hour","count":5,"credits":10,"used":0,"remaining":10,"startedAt":null,"resetsAt":null}

@@ -18,7 +18,7 @@ type (
 	Charge struct {
 		RequestID string `json:"requestId"`
 		Charged   bool   `json:"charged"`
-		// Limited is false while the service's credit limiting is off.
+		// Limited is false while the product's credit limiting is off.
 		Limited bool `json:"limited"`
 		// Reason is why the charge was refused: "org_limit" or
 		// "user_limit" (a window of the plan is full), or "no_plan".

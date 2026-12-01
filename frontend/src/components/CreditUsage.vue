@@ -5,7 +5,7 @@
 -->
 
 <script setup>
-// A service's users: each one's plan, what they used of its user limits in
+// A product's users: each one's plan, what they used of its user limits in
 // the windows open now and their grants, with a form to grant credits.
 import { onMounted, reactive, ref } from 'vue'
 import CreditWindows from './CreditWindows.vue'
@@ -13,7 +13,7 @@ import { createGrant, listUserUsage } from '../api'
 import { useToasts } from '../composables/useToasts'
 import { CARD, HEADING, INPUT, LABEL, PRIMARY, SECONDARY, formatCredits, formatDateTime } from '../utils/credits'
 
-const props = defineProps({ service: { type: String, required: true } })
+const props = defineProps({ product: { type: String, required: true } })
 const emit = defineEmits(['error'])
 
 const { notifyError, notifySuccess } = useToasts()
@@ -35,7 +35,7 @@ async function load() {
   loading.value = true
   filtered.value = org.value.trim()
   try {
-    const page = await listUserUsage(props.service, filtered.value)
+    const page = await listUserUsage(props.product, filtered.value)
     users.value = page.users
     truncated.value = page.truncated
   } catch (err) {
@@ -58,7 +58,7 @@ async function submitGrant() {
   }
   granting.value = true
   try {
-    const g = await createGrant({ service: props.service, org: grant.org.trim(), user: grant.user.trim(), credits })
+    const g = await createGrant({ product: props.product, org: grant.org.trim(), user: grant.user.trim(), credits })
     notifySuccess(`Granted ${formatCredits(g.credits)} credits to ${g.user}, until ${formatDateTime(g.expiresAt)}`)
     grant.credits = ''
     await load()

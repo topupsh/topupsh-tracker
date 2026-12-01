@@ -5,7 +5,7 @@
 -->
 
 <script setup>
-// A service's orgs: each one's plan and the org windows open now, with a
+// A product's orgs: each one's plan and the org windows open now, with a
 // form to put an org, or one user of it, on a plan.
 import { onMounted, reactive, ref } from 'vue'
 import CreditWindows from './CreditWindows.vue'
@@ -13,7 +13,7 @@ import { assignPlan, listOrgUsage, listPlans } from '../api'
 import { useToasts } from '../composables/useToasts'
 import { CARD, HEADING, INPUT, LABEL, PRIMARY } from '../utils/credits'
 
-const props = defineProps({ service: { type: String, required: true } })
+const props = defineProps({ product: { type: String, required: true } })
 const emit = defineEmits(['error'])
 
 const { notifySuccess } = useToasts()
@@ -31,7 +31,7 @@ const form = reactive({ org: '', user: '', plan: '' })
 
 async function load() {
   try {
-    const [o, p] = await Promise.all([listOrgUsage(props.service), listPlans(props.service)])
+    const [o, p] = await Promise.all([listOrgUsage(props.product), listPlans(props.product)])
     orgs.value = o
     plans.value = p
   } catch (err) {
@@ -53,7 +53,7 @@ async function save() {
   const who = user ? `${user} of ${org}` : org
   saving.value = true
   try {
-    await assignPlan(props.service, { org, user, plan: form.plan })
+    await assignPlan(props.product, { org, user, plan: form.plan })
     notifySuccess(form.plan ? `Put ${who} on ${form.plan}` : `Took ${who} off their own plan`)
     Object.assign(form, { org: '', user: '', plan: '' })
     await load()
@@ -80,7 +80,7 @@ onMounted(load)
       <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_12rem_auto] sm:items-end gap-3">
         <div>
           <label for="org-plan-org" :class="LABEL">Org</label>
-          <input id="org-plan-org" v-model="form.org" required maxlength="64" placeholder="The service's org ID" :class="INPUT" data-test="org-plan-org" />
+          <input id="org-plan-org" v-model="form.org" required maxlength="64" placeholder="The product's org ID" :class="INPUT" data-test="org-plan-org" />
         </div>
         <div>
           <label for="org-plan-user" :class="LABEL">User (optional)</label>
@@ -106,7 +106,7 @@ onMounted(load)
       </div>
       <p v-if="loading" class="px-4 py-6 text-[10px] font-black text-gray-300 dark:text-zinc-500 animate-pulse" data-test="orgs-loading">Loading...</p>
       <p v-else-if="orgs.length === 0" class="px-4 py-6 text-xs text-gray-400 dark:text-zinc-500" data-test="orgs-empty">
-        No org has a plan of its own or usage in an open window. Orgs are on the service's default plan until you assign theirs.
+        No org has a plan of its own or usage in an open window. Orgs are on the product's default plan until you assign theirs.
       </p>
       <ul v-else class="divide-y divide-gray-100 dark:divide-zinc-800">
         <li v-for="o in orgs" :key="o.org">

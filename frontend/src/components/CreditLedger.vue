@@ -5,10 +5,10 @@
 -->
 
 <script setup>
-// The ledger of every service, newest first, filtered by service, org and
+// The ledger of every product, newest first, filtered by product, org and
 // user.
 import { onMounted, reactive, ref } from 'vue'
-import { listLedger, listServices } from '../api'
+import { listLedger, listProducts } from '../api'
 import { CARD, HEADING, INPUT, LABEL, SECONDARY, formatCredits, formatDateTime } from '../utils/credits'
 
 const emit = defineEmits(['error'])
@@ -24,10 +24,10 @@ const KIND = {
   expiry: 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400',
 }
 
-const services = ref([])
-const filters = reactive({ service: '', org: '', user: '' })
+const products = ref([])
+const filters = reactive({ product: '', org: '', user: '' })
 // The filters the shown entries answer.
-const applied = ref({ service: '', org: '', user: '' })
+const applied = ref({ product: '', org: '', user: '' })
 const entries = ref([])
 const nextCursor = ref('')
 const loading = ref(true)
@@ -35,7 +35,7 @@ const loadingMore = ref(false)
 
 async function search() {
   loading.value = true
-  applied.value = { service: filters.service, org: filters.org.trim(), user: filters.user.trim() }
+  applied.value = { product: filters.product, org: filters.org.trim(), user: filters.user.trim() }
   try {
     const page = await listLedger(applied.value)
     entries.value = page.entries
@@ -66,7 +66,7 @@ function signed(n) {
 
 onMounted(async () => {
   try {
-    services.value = (await listServices()).map((s) => s.name)
+    products.value = (await listProducts()).map((s) => s.name)
   } catch (err) {
     emit('error', err)
   }
@@ -78,10 +78,10 @@ onMounted(async () => {
   <div class="flex flex-col gap-4" data-test="credit-ledger">
     <form :class="[CARD, 'p-4 grid grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end gap-3']" role="search" data-test="ledger-filters" @submit.prevent="search">
       <div>
-        <label for="ledger-service" :class="LABEL">Service</label>
-        <select id="ledger-service" v-model="filters.service" :class="INPUT" data-test="ledger-service">
-          <option value="">All services</option>
-          <option v-for="n in services" :key="n" :value="n">{{ n }}</option>
+        <label for="ledger-product" :class="LABEL">Product</label>
+        <select id="ledger-product" v-model="filters.product" :class="INPUT" data-test="ledger-product">
+          <option value="">All products</option>
+          <option v-for="n in products" :key="n" :value="n">{{ n }}</option>
         </select>
       </div>
       <div>
@@ -112,7 +112,7 @@ onMounted(async () => {
           <span class="min-w-0">
             <span class="block truncate font-mono font-semibold text-gray-900 dark:text-zinc-100">{{ e.user }}</span>
             <span class="block truncate text-[10px] text-gray-400 dark:text-zinc-500">
-              <span class="font-mono">{{ e.org }}</span> · {{ e.service }}<template v-if="e.operation"> · {{ e.operation }}</template>
+              <span class="font-mono">{{ e.org }}</span> · {{ e.product }}<template v-if="e.operation"> · {{ e.operation }}</template>
             </span>
             <span class="block md:hidden truncate text-[10px] text-gray-400 dark:text-zinc-500">{{ e.kind }} · {{ formatDateTime(e.createdAt) }}</span>
           </span>

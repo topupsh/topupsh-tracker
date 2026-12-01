@@ -12,7 +12,7 @@ vi.mock('../src/api', () => ({
   fetchSettings: vi.fn(),
   setupLogin: vi.fn(),
   setupLogout: vi.fn(),
-  listServices: vi.fn(),
+  listProducts: vi.fn(),
   listOrgUsage: vi.fn(),
   listPlans: vi.fn(),
   listUserUsage: vi.fn(),
@@ -27,7 +27,7 @@ import {
   listLedger,
   listOrgUsage,
   listPlans,
-  listServices,
+  listProducts,
   listUserUsage,
   setupLogin,
   setupLogout,
@@ -61,7 +61,7 @@ describe('AdminView', () => {
     fetchAdminStats.mockResolvedValue({ users: 0, signups: 0, days: [] })
     listAdminUsers.mockResolvedValue({ users: [USER], next: '' })
     fetchAdminUser.mockResolvedValue(USER)
-    listServices.mockResolvedValue([])
+    listProducts.mockResolvedValue([])
     listOrgUsage.mockResolvedValue([])
     listPlans.mockResolvedValue([])
     listUserUsage.mockResolvedValue({ users: [], truncated: false })
@@ -177,26 +177,26 @@ describe('AdminView', () => {
     expect(wrapper.find('[data-test="admin-overview"]').exists()).toBe(true)
   })
 
-  it('opens the credit sections, sharing the picked service', async () => {
+  it('opens the credit sections, sharing the picked product', async () => {
     const wrapper = await signedIn()
-    await wrapper.find('[data-test="admin-tab-services"]').trigger('click')
+    await wrapper.find('[data-test="admin-tab-products"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="credit-services"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="credit-products"]').exists()).toBe(true)
 
     await wrapper.find('[data-test="admin-tab-orgs"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="service-picker-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="product-picker-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="credit-orgs"]').exists()).toBe(false)
 
-    // A service created under Services shows up when the picker comes back.
-    const service = (name) => ({ name, enabled: false, defaultPlan: null, plans: [], createdAt: '2026-11-21T00:00:00Z', apiKeys: [] })
-    listServices.mockResolvedValue([service('mesher'), service('tmphost')])
-    await wrapper.find('[data-test="admin-tab-services"]').trigger('click')
+    // A product created under Products shows up when the picker comes back.
+    const product = (name) => ({ name, enabled: false, defaultPlan: null, plans: [], createdAt: '2026-11-21T00:00:00Z', apiKeys: [] })
+    listProducts.mockResolvedValue([product('mesher'), product('tmphost')])
+    await wrapper.find('[data-test="admin-tab-products"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-test="admin-tab-usage"]').trigger('click')
     await flushPromises()
     expect(listUserUsage).toHaveBeenLastCalledWith('mesher', '')
-    await wrapper.find('[data-test="service-picker-select"]').setValue('tmphost')
+    await wrapper.find('[data-test="product-picker-select"]').setValue('tmphost')
     await flushPromises()
     expect(listUserUsage).toHaveBeenLastCalledWith('tmphost', '')
 

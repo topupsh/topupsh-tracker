@@ -38,13 +38,13 @@ var (
 func newChargeDB(t *testing.T) (*gorm.DB, ChargeRepository) {
 	t.Helper()
 	db, _ := newCreditDB(t)
-	enableService(t, db)
+	enableProduct(t, db)
 	return db, NewChargeRepository(db)
 }
 
-func enableService(t *testing.T, db *gorm.DB) {
+func enableProduct(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	require.NoError(t, db.Model(&model.Service{}).Where("id = 1").Update("enabled", true).Error)
+	require.NoError(t, db.Model(&model.Product{}).Where("id = 1").Update("enabled", true).Error)
 }
 
 // ids returns a generator of increasing IDs, safe for concurrent use.
@@ -62,11 +62,11 @@ func idsFrom(start int64) func() int64 {
 // other rows' IDs.
 var _mappingIDs = idsFrom(1 << 40)
 
-// mapped stores the mappings of a service's org and user, as a write
+// mapped stores the mappings of a product's org and user, as a write
 // would, and returns their mapping IDs.
-func mapped(t *testing.T, db *gorm.DB, serviceID int64, org, user string) (int64, int64) {
+func mapped(t *testing.T, db *gorm.DB, productID int64, org, user string) (int64, int64) {
 	t.Helper()
-	o, u, err := mapUser(db, _mappingIDs, serviceID, org, user)
+	o, u, err := mapUser(db, _mappingIDs, productID, org, user)
 	require.NoError(t, err)
 	return o, u
 }
@@ -76,7 +76,7 @@ func mapped(t *testing.T, db *gorm.DB, serviceID int64, org, user string) (int64
 func storeBuckets(t *testing.T, db *gorm.DB, bs ...model.CreditBucket) {
 	t.Helper()
 	for _, b := range bs {
-		b.OrgMappingID, b.UserMappingID = mapped(t, db, b.ServiceID, b.OrgID, b.UserID)
+		b.OrgMappingID, b.UserMappingID = mapped(t, db, b.ProductID, b.OrgID, b.UserID)
 		require.NoError(t, db.Create(&b).Error)
 	}
 }
@@ -86,9 +86,9 @@ func storeBuckets(t *testing.T, db *gorm.DB, bs ...model.CreditBucket) {
 func storeEntries(t *testing.T, db *gorm.DB, es ...model.LedgerEntry) {
 	t.Helper()
 	for _, e := range es {
-		e.OrgMappingID, e.UserMappingID = mapped(t, db, e.ServiceID, e.OrgID, e.UserID)
+		e.OrgMappingID, e.UserMappingID = mapped(t, db, e.ProductID, e.OrgID, e.UserID)
 		var err error
-		e.OperationMappingID, err = mapOperation(db, _mappingIDs, e.ServiceID, e.Operation)
+		e.OperationMappingID, err = mapOperation(db, _mappingIDs, e.ProductID, e.Operation)
 		require.NoError(t, err)
 		require.NoError(t, db.Create(&e).Error)
 	}
@@ -122,15 +122,15 @@ func userMonth(credits int64) model.PlanLimit {
 	return lim(model.LimitScopeUser, model.WindowTypeFixed, model.PeriodUnitMonth, 1, credits)
 }
 
-// savePlan saves service 1's plan name with limits.
+// savePlan saves product 1's plan name with limits.
 func savePlan(t *testing.T, db *gorm.DB, name string, limits ...model.PlanLimit) model.Plan {
 	t.Helper()
-	p, err := NewPlanRepository(db).SavePlan(context.Background(), model.Plan{ID: _planIDs(), ServiceID: 1, Name: name, Limits: limits}, _planIDs)
+	p, err := NewPlanRepository(db).SavePlan(context.Background(), model.Plan{ID: _planIDs(), ProductID: 1, Name: name, Limits: limits}, _planIDs)
 	require.NoError(t, err)
 	return p
 }
 
-// assign puts service 1's org, or its user when user isn't empty, on the
+// assign puts product 1's org, or its user when user isn't empty, on the
 // plan; an empty plan takes it off.
 func assign(t *testing.T, db *gorm.DB, org, user, plan string) {
 	t.Helper()
@@ -148,7 +148,7 @@ func addBucket(t *testing.T, db *gorm.DB, id int64, kind string, credits int64, 
 	t.Helper()
 	org, user := mapped(t, db, 1, "o1", "u1")
 	require.NoError(t, db.Create(&model.CreditBucket{
-		ID: id, CreatedAt: created, ServiceID: 1, OrgMappingID: org, UserMappingID: user,
+		ID: id, CreatedAt: created, ProductID: 1, OrgMappingID: org, UserMappingID: user,
 		BucketType: _bucketTypes[kind], Amount: credits, Remaining: credits, ExpiresAt: expires,
 	}).Error)
 }
@@ -156,7 +156,7 @@ func addBucket(t *testing.T, db *gorm.DB, id int64, kind string, credits int64, 
 // newCharge is a charge of credits as the controller sends it.
 func newCharge(request, user string, credits int64, at time.Time) model.LedgerEntry {
 	return model.LedgerEntry{
-		CreatedAt: at, ServiceID: 1, RequestID: &request,
+		CreatedAt: at, ProductID: 1, RequestID: &request,
 		OrgID: "o1", UserID: user, Amount: -credits, Operation: "tool",
 	}
 }
@@ -196,17 +196,17 @@ func windowsOf(t *testing.T, db *gorm.DB, user string) []model.WindowUsage {
 	return ws
 }
 
-// ledgerOf returns the ledger entries of a user of service 1's org o1,
+// ledgerOf returns the ledger entries of a user of product 1's org o1,
 // refusals left out.
 func ledgerOf(t *testing.T, db *gorm.DB, user string) []model.LedgerEntry {
 	t.Helper()
 	return ledgerOfSubject(t, db, 1, "o1", user)
 }
 
-func ledgerOfSubject(t *testing.T, db *gorm.DB, serviceID int64, org, user string) []model.LedgerEntry {
+func ledgerOfSubject(t *testing.T, db *gorm.DB, productID int64, org, user string) []model.LedgerEntry {
 	t.Helper()
 	var es []model.LedgerEntry
-	require.NoError(t, db.Where("org_mapping_id = ? AND user_mapping_id = ? AND entry_type <> ?", OrgMappingID(serviceID, org), UserMappingID(serviceID, org, user), model.EntryTypeRefusal).
+	require.NoError(t, db.Where("org_mapping_id = ? AND user_mapping_id = ? AND entry_type <> ?", OrgMappingID(productID, org), UserMappingID(productID, org, user), model.EntryTypeRefusal).
 		Order("id").Find(&es).Error)
 	return es
 }
@@ -258,9 +258,9 @@ func TestChargeRepository_Charge_PlanThenGrants(t *testing.T) {
 	es := ledgerOf(t, db, "u1")
 	require.Len(t, es, 1, "only the spend: no renewal")
 	assert.Equal(t, model.LedgerEntry{
-		ID: rs.Entry.ID, CreatedAt: es[0].CreatedAt, ServiceID: 1, OrgMappingID: es[0].OrgMappingID, UserMappingID: es[0].UserMappingID,
+		ID: rs.Entry.ID, CreatedAt: es[0].CreatedAt, ProductID: 1, OrgMappingID: es[0].OrgMappingID, UserMappingID: es[0].UserMappingID,
 		EntryType: model.EntryTypeSpend, RequestID: es[0].RequestID, Amount: -12, BalanceAfter: 5, AvailableAfter: ptr(5),
-		ActorType: model.ActorTypeService, OperationMappingID: OperationMappingID(1, "tool"),
+		ActorType: model.ActorTypeProduct, OperationMappingID: OperationMappingID(1, "tool"),
 	}, es[0])
 	assert.Equal(t, "r1", *es[0].RequestID)
 	op, err := operationName(db, 1, es[0].OperationMappingID)
@@ -498,7 +498,7 @@ func TestChargeRepository_Charge_SwitchedOffOrUnknown(t *testing.T) {
 	assert.Zero(t, n)
 
 	c := newCharge("r1", "u1", 5, _chargeAt)
-	c.ServiceID = 2
+	c.ProductID = 2
 	_, err = repo.Charge(ctx, c, ids())
 	assert.ErrorIs(t, err, ErrNotFound)
 }
@@ -525,7 +525,7 @@ func TestChargeRepository_Refund(t *testing.T) {
 	assert.Equal(t, _chargeAt.Add(time.Minute), rs.Refund.CreatedAt.UTC())
 	assert.Equal(t, int64(2), rs.Refund.BalanceAfter)
 	assert.Equal(t, ptr(12), rs.Refund.AvailableAfter)
-	assert.Equal(t, model.ActorTypeService, rs.Refund.ActorType)
+	assert.Equal(t, model.ActorTypeProduct, rs.Refund.ActorType)
 	assert.Equal(t, int64(2), remaining(t, db, 1))
 	for _, w := range windowsOf(t, db, "u1") {
 		assert.Zero(t, w.Used)
@@ -637,7 +637,7 @@ func TestChargeRepository_Refund_Errors(t *testing.T) {
 		assert.ErrorIs(t, err, tc.want, "%s of %s", tc.request, tc.charge)
 	}
 
-	require.NoError(t, db.Model(&model.Service{}).Where("id = 1").Update("enabled", false).Error)
+	require.NoError(t, db.Model(&model.Product{}).Where("id = 1").Update("enabled", false).Error)
 	off, err := repo.Refund(ctx, 1, "f1", "nope", _chargeAt, next)
 	require.NoError(t, err)
 	assert.False(t, off.Limited, "a charge made while off was never recorded")
@@ -782,7 +782,7 @@ func newConcurrentDB(t *testing.T, driver string) *gorm.DB {
 		require.NoError(t, db.Migrator().DropTable(model.Models()...))
 	}
 	require.NoError(t, db.AutoMigrate(model.Models()...))
-	require.NoError(t, db.Create(&model.Service{ID: 1, Name: "mesher", Enabled: true}).Error)
+	require.NoError(t, db.Create(&model.Product{ID: 1, Name: "mesher", Enabled: true}).Error)
 	return db
 }
 

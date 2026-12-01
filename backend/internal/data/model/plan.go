@@ -52,13 +52,13 @@ type (
 	// is no unit.
 	PeriodUnit uint8
 
-	// Plan is a named set of limits of a service, e.g. pro or max.
+	// Plan is a named set of limits of a product, e.g. pro or max.
 	Plan struct {
 		ID        int64 `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt time.Time
 		UpdatedAt time.Time
-		ServiceID int64  `gorm:"uniqueIndex:idx_plans_service_name;not null"`
-		Name      string `gorm:"type:varchar(64);uniqueIndex:idx_plans_service_name;not null"`
+		ProductID int64  `gorm:"uniqueIndex:idx_plans_product_name;not null"`
+		Name      string `gorm:"type:varchar(64);uniqueIndex:idx_plans_product_name;not null"`
 		// Limits are the plan's limits, read with the plan; they are
 		// stored in plan_limits.
 		Limits []PlanLimit `gorm:"-"`
@@ -78,12 +78,12 @@ type (
 	}
 
 	// PlanAssignment puts an org, or one user of it, on a plan of a
-	// service. A user's own assignment overrides its org's.
+	// product. A user's own assignment overrides its org's.
 	PlanAssignment struct {
 		ID           int64 `gorm:"primaryKey;autoIncrement:false"`
 		CreatedAt    time.Time
 		UpdatedAt    time.Time
-		ServiceID    int64 `gorm:"uniqueIndex:idx_plan_assignments_subject;not null"`
+		ProductID    int64 `gorm:"uniqueIndex:idx_plan_assignments_subject;not null"`
 		OrgMappingID int64 `gorm:"uniqueIndex:idx_plan_assignments_subject;not null"`
 		// UserMappingID is 0 on the org's own assignment.
 		UserMappingID int64 `gorm:"uniqueIndex:idx_plan_assignments_subject;not null"`
@@ -95,7 +95,7 @@ type (
 	// changing plans keeps what was used in the current window.
 	WindowUsage struct {
 		ID           int64 `gorm:"primaryKey;autoIncrement:false"`
-		ServiceID    int64 `gorm:"uniqueIndex:idx_window_usages_window,priority:1;not null"`
+		ProductID    int64 `gorm:"uniqueIndex:idx_window_usages_window,priority:1;not null"`
 		OrgMappingID int64 `gorm:"uniqueIndex:idx_window_usages_window,priority:2;not null"`
 		// UserMappingID is 0 on an org limit's window.
 		UserMappingID int64      `gorm:"uniqueIndex:idx_window_usages_window,priority:3;not null"`

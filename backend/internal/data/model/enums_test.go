@@ -23,7 +23,7 @@ func TestEnums_StoredValues(t *testing.T) {
 			uint8(EntryTypeInvalid), uint8(EntryTypeSpend), uint8(EntryTypeRefund), uint8(EntryTypeGrant),
 			uint8(EntryTypeRenewal), uint8(EntryTypeLimit), uint8(EntryTypeExpiry), uint8(EntryTypeRefusal),
 		}},
-		{"ActorType", []uint8{uint8(ActorTypeInvalid), uint8(ActorTypeService), uint8(ActorTypeAdmin), uint8(ActorTypeScheduler)}},
+		{"ActorType", []uint8{uint8(ActorTypeInvalid), uint8(ActorTypeProduct), uint8(ActorTypeAdmin), uint8(ActorTypeScheduler)}},
 		{"RefusalReason", []uint8{
 			uint8(RefusalReasonInvalid), uint8(RefusalReasonOrgLimit), uint8(RefusalReasonUserLimit), uint8(RefusalReasonNoPlan),
 		}},

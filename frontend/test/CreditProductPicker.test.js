@@ -5,51 +5,51 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-vi.mock('../src/api', () => ({ listServices: vi.fn() }))
+vi.mock('../src/api', () => ({ listProducts: vi.fn() }))
 
-import CreditServicePicker from '../src/components/CreditServicePicker.vue'
-import { listServices } from '../src/api'
+import CreditProductPicker from '../src/components/CreditProductPicker.vue'
+import { listProducts } from '../src/api'
 
 function mountPicker(modelValue = '') {
-  return mount(CreditServicePicker, {
+  return mount(CreditProductPicker, {
     props: { modelValue, 'onUpdate:modelValue': (v) => wrapper.setProps({ modelValue: v }) },
   })
 }
 let wrapper
 
-describe('CreditServicePicker', () => {
+describe('CreditProductPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
-  it('picks the first service, then the one chosen', async () => {
-    listServices.mockResolvedValueOnce([{ name: 'mesher' }, { name: 'tmphost' }])
+  it('picks the first product, then the one chosen', async () => {
+    listProducts.mockResolvedValueOnce([{ name: 'mesher' }, { name: 'tmphost' }])
     wrapper = mountPicker()
     await flushPromises()
     expect(wrapper.props('modelValue')).toBe('mesher')
-    await wrapper.find('[data-test="service-picker-select"]').setValue('tmphost')
+    await wrapper.find('[data-test="product-picker-select"]').setValue('tmphost')
     expect(wrapper.props('modelValue')).toBe('tmphost')
   })
 
-  it('keeps a service that still exists', async () => {
-    listServices.mockResolvedValueOnce([{ name: 'mesher' }, { name: 'tmphost' }])
+  it('keeps a product that still exists', async () => {
+    listProducts.mockResolvedValueOnce([{ name: 'mesher' }, { name: 'tmphost' }])
     wrapper = mountPicker('tmphost')
     await flushPromises()
     expect(wrapper.props('modelValue')).toBe('tmphost')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('says when there are no services', async () => {
-    listServices.mockResolvedValueOnce([])
+  it('says when there are no products', async () => {
+    listProducts.mockResolvedValueOnce([])
     wrapper = mountPicker('gone')
     await flushPromises()
     expect(wrapper.props('modelValue')).toBe('')
-    expect(wrapper.find('[data-test="service-picker-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="product-picker-empty"]').exists()).toBe(true)
   })
 
   it('reports a failed load', async () => {
     const err = new Error('nope')
-    listServices.mockRejectedValueOnce(err)
+    listProducts.mockRejectedValueOnce(err)
     wrapper = mountPicker()
     await flushPromises()
     expect(wrapper.emitted('error')).toEqual([[err]])

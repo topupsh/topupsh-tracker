@@ -156,7 +156,7 @@ func TestRootToken_WrongSubject(t *testing.T) {
 func TestViewToken(t *testing.T) {
 	now := time.Now()
 	svc := newService(t, func() time.Time { return now })
-	v := Viewer{ServiceID: 7, OrgID: "o1", UserID: "u1"}
+	v := Viewer{ProductID: 7, OrgID: "o1", UserID: "u1"}
 
 	tok, exp, err := svc.CreateViewToken(v)
 	require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestViewToken(t *testing.T) {
 
 func TestViewToken_MissingClaims(t *testing.T) {
 	svc := newService(t, nil)
-	for _, v := range []Viewer{{OrgID: "o1", UserID: "u1"}, {ServiceID: 7, UserID: "u1"}, {ServiceID: 7, OrgID: "o1"}} {
+	for _, v := range []Viewer{{OrgID: "o1", UserID: "u1"}, {ProductID: 7, UserID: "u1"}, {ProductID: 7, OrgID: "o1"}} {
 		tok, _, err := svc.CreateViewToken(v)
 		require.NoError(t, err)
 		_, err = svc.ValidateViewToken(tok)

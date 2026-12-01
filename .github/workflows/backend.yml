@@ -83,7 +83,7 @@ jobs:
 
   postgres:
     # SQLite ignores row locks and a varchar's length; Postgres does not. The
-    # concurrency tests (one ledger writer per service, each bucket expired
+    # concurrency tests (one ledger writer per product, each bucket expired
     # once) run their postgres subtests here, where TOPUPSH_TEST_POSTGRES_DSN
     # is set; everywhere else they skip.
     name: Test on Postgres

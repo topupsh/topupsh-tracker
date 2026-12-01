@@ -37,18 +37,18 @@ func (m *MockBalanceRepository) EXPECT() *MockBalanceRepositoryMockRecorder {
 }
 
 // GetBalance mocks base method.
-func (m *MockBalanceRepository) GetBalance(ctx context.Context, serviceID int64, orgID, userID string, at time.Time) (repository.Balance, error) {
+func (m *MockBalanceRepository) GetBalance(ctx context.Context, productID int64, orgID, userID string, at time.Time) (repository.Balance, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetBalance", ctx, serviceID, orgID, userID, at)
+	ret := m.ctrl.Call(m, "GetBalance", ctx, productID, orgID, userID, at)
 	ret0, _ := ret[0].(repository.Balance)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetBalance indicates an expected call of GetBalance.
-func (mr *MockBalanceRepositoryMockRecorder) GetBalance(ctx, serviceID, orgID, userID, at interface{}) *gomock.Call {
+func (mr *MockBalanceRepositoryMockRecorder) GetBalance(ctx, productID, orgID, userID, at interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBalance", reflect.TypeOf((*MockBalanceRepository)(nil).GetBalance), ctx, serviceID, orgID, userID, at)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBalance", reflect.TypeOf((*MockBalanceRepository)(nil).GetBalance), ctx, productID, orgID, userID, at)
 }
 
 // ListLedgerEntries mocks base method.

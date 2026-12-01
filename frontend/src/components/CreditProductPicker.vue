@@ -5,10 +5,10 @@
 -->
 
 <script setup>
-// Picks the credit service a screen works on; the first one until the
+// Picks the credit product a screen works on; the first one until the
 // admin picks another.
 import { onMounted, ref } from 'vue'
-import { listServices } from '../api'
+import { listProducts } from '../api'
 import { CARD, INPUT, LABEL } from '../utils/credits'
 
 const model = defineModel({ type: String, default: '' })
@@ -19,7 +19,7 @@ const loading = ref(true)
 
 onMounted(async () => {
   try {
-    names.value = (await listServices()).map((s) => s.name)
+    names.value = (await listProducts()).map((s) => s.name)
     if (!names.value.includes(model.value)) model.value = names.value[0] || ''
   } catch (err) {
     emit('error', err)
@@ -30,14 +30,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div data-test="service-picker">
+  <div data-test="product-picker">
     <p v-if="loading" class="py-2 text-[10px] font-black text-gray-300 dark:text-zinc-500 animate-pulse">Loading...</p>
-    <p v-else-if="names.length === 0" :class="[CARD, 'px-4 py-6 text-xs text-gray-400 dark:text-zinc-500']" data-test="service-picker-empty">
-      No services yet. Create one under Services.
+    <p v-else-if="names.length === 0" :class="[CARD, 'px-4 py-6 text-xs text-gray-400 dark:text-zinc-500']" data-test="product-picker-empty">
+      No products yet. Create one under Products.
     </p>
     <div v-else class="max-w-xs">
-      <label for="service-picker" :class="LABEL">Service</label>
-      <select id="service-picker" v-model="model" :class="INPUT" data-test="service-picker-select">
+      <label for="product-picker" :class="LABEL">Product</label>
+      <select id="product-picker" v-model="model" :class="INPUT" data-test="product-picker-select">
         <option v-for="n in names" :key="n" :value="n">{{ n }}</option>
       </select>
     </div>

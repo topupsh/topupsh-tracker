@@ -160,80 +160,80 @@ async function send(method, path, { body, fallback }) {
   return res.status === 204 ? null : res.json()
 }
 
-function servicePath(service) {
-  return `/services/${encodeURIComponent(service)}`
+function productPath(product) {
+  return `/products/${encodeURIComponent(product)}`
 }
 
-// listServices returns every credit service, with its switch, its API keys,
+// listProducts returns every credit product, with its switch, its API keys,
 // its plans and its default plan, newest first.
-export async function listServices() {
-  const { services } = await request('/services', { fallback: 'Failed to load services' })
-  return services
+export async function listProducts() {
+  const { products } = await request('/products', { fallback: 'Failed to load products' })
+  return products
 }
 
-// createServiceKey issues an API key, creating the service when it is new.
+// createProductKey issues an API key, creating the product when it is new.
 // The returned { apiKey, key } is the only time the key itself is shown.
-export function createServiceKey(service) {
-  return send('POST', `${servicePath(service)}/keys`, { fallback: 'Failed to create API key' })
+export function createProductKey(product) {
+  return send('POST', `${productPath(product)}/keys`, { fallback: 'Failed to create API key' })
 }
 
-export async function revokeServiceKey(service, id) {
-  await send('DELETE', `${servicePath(service)}/keys/${encodeURIComponent(id)}`, { fallback: 'Failed to revoke API key' })
+export async function revokeProductKey(product, id) {
+  await send('DELETE', `${productPath(product)}/keys/${encodeURIComponent(id)}`, { fallback: 'Failed to revoke API key' })
 }
 
-// setServiceEnabled switches credit limiting on or off for a service.
-export function setServiceEnabled(service, enabled) {
-  return send('PUT', `${servicePath(service)}/enabled`, { body: { enabled }, fallback: 'Failed to update service' })
+// setProductEnabled switches credit limiting on or off for a product.
+export function setProductEnabled(product, enabled) {
+  return send('PUT', `${productPath(product)}/enabled`, { body: { enabled }, fallback: 'Failed to update product' })
 }
 
-// setServiceDefaults sets the plan of the orgs on none of their own; an
+// setProductDefaults sets the plan of the orgs on none of their own; an
 // empty plan leaves them on none.
-export function setServiceDefaults(service, plan) {
-  return send('PUT', `${servicePath(service)}/defaults`, { body: { plan: plan || null }, fallback: 'Failed to save the default plan' })
+export function setProductDefaults(product, plan) {
+  return send('PUT', `${productPath(product)}/defaults`, { body: { plan: plan || null }, fallback: 'Failed to save the default plan' })
 }
 
-// listPlans returns a service's plans with their limits, by name.
-export async function listPlans(service) {
-  const { plans } = await request(`${servicePath(service)}/plans`, { fallback: 'Failed to load plans' })
+// listPlans returns a product's plans with their limits, by name.
+export async function listPlans(product) {
+  const { plans } = await request(`${productPath(product)}/plans`, { fallback: 'Failed to load plans' })
   return plans
 }
 
 // savePlan creates the plan or replaces its limits: a list of { scope,
 // window, unit, count, credits }, empty for an unlimited plan.
-export function savePlan(service, name, limits) {
-  return send('PUT', `${servicePath(service)}/plans/${encodeURIComponent(name)}`, { body: { limits }, fallback: 'Failed to save the plan' })
+export function savePlan(product, name, limits) {
+  return send('PUT', `${productPath(product)}/plans/${encodeURIComponent(name)}`, { body: { limits }, fallback: 'Failed to save the plan' })
 }
 
 // deletePlan deletes a plan no org or user is on.
-export async function deletePlan(service, name) {
-  await send('DELETE', `${servicePath(service)}/plans/${encodeURIComponent(name)}`, { fallback: 'Failed to delete the plan' })
+export async function deletePlan(product, name) {
+  await send('DELETE', `${productPath(product)}/plans/${encodeURIComponent(name)}`, { fallback: 'Failed to delete the plan' })
 }
 
 // assignPlan puts an org, or one user of it when user is set, on a plan; an
 // empty plan takes it off its own, back to the default or the org's.
-export function assignPlan(service, { org, user = '', plan }) {
+export function assignPlan(product, { org, user = '', plan }) {
   let path = `/orgs/${encodeURIComponent(org)}`
   if (user) path += `/users/${encodeURIComponent(user)}`
-  return send('PUT', `${path}/plan`, { body: { service, plan: plan || null }, fallback: 'Failed to assign the plan' })
+  return send('PUT', `${path}/plan`, { body: { product, plan: plan || null }, fallback: 'Failed to assign the plan' })
 }
 
-// listOrgUsage returns a service's orgs with their plans and the org
+// listOrgUsage returns a product's orgs with their plans and the org
 // windows open now.
-export async function listOrgUsage(service) {
-  const { orgs } = await request(`${servicePath(service)}/orgs`, { fallback: 'Failed to load orgs' })
+export async function listOrgUsage(product) {
+  const { orgs } = await request(`${productPath(product)}/orgs`, { fallback: 'Failed to load orgs' })
   return orgs
 }
 
-// listUserUsage returns { users, truncated }: a service's users with a plan
+// listUserUsage returns { users, truncated }: a product's users with a plan
 // of their own, an open window or grants, of one org when org is set.
-export function listUserUsage(service, org = '') {
+export function listUserUsage(product, org = '') {
   const query = org ? `?${new URLSearchParams({ org })}` : ''
-  return request(`${servicePath(service)}/users${query}`, { fallback: 'Failed to load usage' })
+  return request(`${productPath(product)}/users${query}`, { fallback: 'Failed to load usage' })
 }
 
 // createGrant gives a user extra credits that expire in a month.
-export function createGrant({ service, org, user, credits }) {
-  return send('POST', '/grants', { body: { service, org, user, credits }, fallback: 'Failed to grant credits' })
+export function createGrant({ product, org, user, credits }) {
+  return send('POST', '/grants', { body: { product, org, user, credits }, fallback: 'Failed to grant credits' })
 }
 
 // LEDGER_PAGE_SIZE is how many entries a page of the admin ledger shows.
@@ -241,16 +241,16 @@ export const LEDGER_PAGE_SIZE = 50
 
 // listLedger returns a page of the ledger, newest first, as
 // { entries, nextCursor }; empty filters match everything.
-export function listLedger({ service = '', org = '', user = '', cursor = '' } = {}) {
+export function listLedger({ product = '', org = '', user = '', cursor = '' } = {}) {
   const query = new URLSearchParams({ limit: String(LEDGER_PAGE_SIZE) })
-  for (const [k, v] of Object.entries({ service, org, user, cursor })) {
+  for (const [k, v] of Object.entries({ product, org, user, cursor })) {
     if (v) query.set(k, v)
   }
   return request(`/ledger?${query}`, { fallback: 'Failed to load ledger' })
 }
 
-// viewerRequest reads as the user a service-issued view token names: the
-// token alone says which service, org and user. Failures throw an Error
+// viewerRequest reads as the user a product-issued view token names: the
+// token alone says which product, org and user. Failures throw an Error
 // carrying the HTTP status (401 once the token has expired).
 async function viewerRequest(path, token, fallback) {
   const res = await fetch(`${API_BASE_URL}${path}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -258,7 +258,7 @@ async function viewerRequest(path, token, fallback) {
   return res.json()
 }
 
-// fetchViewerBalance returns the view token's user's balance: { service,
+// fetchViewerBalance returns the view token's user's balance: { product,
 // org, user, limited, balance, available, plan, windows, grants }.
 export function fetchViewerBalance(token) {
   return viewerRequest('/balances', token, 'Failed to load your balance')

@@ -25,7 +25,7 @@ const ULTRA = { name: 'ultra', limits: [], createdAt: AT, updatedAt: AT }
 
 async function mountPlans(plans = [PRO, ULTRA]) {
   listPlans.mockResolvedValue(plans)
-  const wrapper = mount(CreditPlans, { props: { service: 'mesher' }, attachTo: document.body })
+  const wrapper = mount(CreditPlans, { props: { product: 'mesher' }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -44,7 +44,7 @@ describe('CreditPlans', () => {
 
   it('lists plans with their limits', async () => {
     listPlans.mockReturnValueOnce(new Promise(() => {}))
-    expect(mount(CreditPlans, { props: { service: 'mesher' } }).find('[data-test="plans-loading"]').exists()).toBe(true)
+    expect(mount(CreditPlans, { props: { product: 'mesher' } }).find('[data-test="plans-loading"]').exists()).toBe(true)
 
     const wrapper = await mountPlans()
     expect(listPlans).toHaveBeenCalledWith('mesher')
@@ -61,7 +61,7 @@ describe('CreditPlans', () => {
 
     const err = new Error('boom')
     listPlans.mockRejectedValueOnce(err)
-    const failed = mount(CreditPlans, { props: { service: 'mesher' } })
+    const failed = mount(CreditPlans, { props: { product: 'mesher' } })
     await flushPromises()
     expect(failed.emitted('error')).toEqual([[err]])
   })

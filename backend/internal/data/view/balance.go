@@ -5,12 +5,12 @@
 package view
 
 type (
-	// Balance is one user's credits in one service.
+	// Balance is one user's credits in one product.
 	Balance struct {
-		Service string `json:"service"`
+		Product string `json:"product"`
 		Org     string `json:"org"`
 		User    string `json:"user"`
-		// Limited is false while the service's credit limiting is off.
+		// Limited is false while the product's credit limiting is off.
 		Limited bool `json:"limited"`
 		// Balance is the user's unexpired grant credits, as the ledger
 		// counts them.
@@ -39,7 +39,7 @@ type (
 	// LedgerEntry is one change to a user's balance.
 	LedgerEntry struct {
 		ID           string `json:"id"`
-		Service      string `json:"service"`
+		Product      string `json:"product"`
 		Org          string `json:"org"`
 		User         string `json:"user"`
 		Kind         string `json:"kind"`

@@ -37,46 +37,46 @@ func (m *MockPlanRepository) EXPECT() *MockPlanRepositoryMockRecorder {
 }
 
 // AssignPlan mocks base method.
-func (m *MockPlanRepository) AssignPlan(ctx context.Context, serviceID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error {
+func (m *MockPlanRepository) AssignPlan(ctx context.Context, productID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "AssignPlan", ctx, serviceID, orgID, userID, plan, at, nextID)
+	ret := m.ctrl.Call(m, "AssignPlan", ctx, productID, orgID, userID, plan, at, nextID)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // AssignPlan indicates an expected call of AssignPlan.
-func (mr *MockPlanRepositoryMockRecorder) AssignPlan(ctx, serviceID, orgID, userID, plan, at, nextID interface{}) *gomock.Call {
+func (mr *MockPlanRepositoryMockRecorder) AssignPlan(ctx, productID, orgID, userID, plan, at, nextID interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignPlan", reflect.TypeOf((*MockPlanRepository)(nil).AssignPlan), ctx, serviceID, orgID, userID, plan, at, nextID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignPlan", reflect.TypeOf((*MockPlanRepository)(nil).AssignPlan), ctx, productID, orgID, userID, plan, at, nextID)
 }
 
 // DeletePlan mocks base method.
-func (m *MockPlanRepository) DeletePlan(ctx context.Context, serviceID int64, name string) error {
+func (m *MockPlanRepository) DeletePlan(ctx context.Context, productID int64, name string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "DeletePlan", ctx, serviceID, name)
+	ret := m.ctrl.Call(m, "DeletePlan", ctx, productID, name)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // DeletePlan indicates an expected call of DeletePlan.
-func (mr *MockPlanRepositoryMockRecorder) DeletePlan(ctx, serviceID, name interface{}) *gomock.Call {
+func (mr *MockPlanRepositoryMockRecorder) DeletePlan(ctx, productID, name interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePlan", reflect.TypeOf((*MockPlanRepository)(nil).DeletePlan), ctx, serviceID, name)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePlan", reflect.TypeOf((*MockPlanRepository)(nil).DeletePlan), ctx, productID, name)
 }
 
 // ListPlans mocks base method.
-func (m *MockPlanRepository) ListPlans(ctx context.Context, serviceID int64) ([]model.Plan, error) {
+func (m *MockPlanRepository) ListPlans(ctx context.Context, productID int64) ([]model.Plan, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ListPlans", ctx, serviceID)
+	ret := m.ctrl.Call(m, "ListPlans", ctx, productID)
 	ret0, _ := ret[0].([]model.Plan)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ListPlans indicates an expected call of ListPlans.
-func (mr *MockPlanRepositoryMockRecorder) ListPlans(ctx, serviceID interface{}) *gomock.Call {
+func (mr *MockPlanRepositoryMockRecorder) ListPlans(ctx, productID interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPlans", reflect.TypeOf((*MockPlanRepository)(nil).ListPlans), ctx, serviceID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPlans", reflect.TypeOf((*MockPlanRepository)(nil).ListPlans), ctx, productID)
 }
 
 // SavePlan mocks base method.
@@ -95,16 +95,16 @@ func (mr *MockPlanRepositoryMockRecorder) SavePlan(ctx, p, nextID interface{}) *
 }
 
 // SetDefaultPlan mocks base method.
-func (m *MockPlanRepository) SetDefaultPlan(ctx context.Context, serviceID int64, plan string) (model.Service, error) {
+func (m *MockPlanRepository) SetDefaultPlan(ctx context.Context, productID int64, plan string) (model.Product, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetDefaultPlan", ctx, serviceID, plan)
-	ret0, _ := ret[0].(model.Service)
+	ret := m.ctrl.Call(m, "SetDefaultPlan", ctx, productID, plan)
+	ret0, _ := ret[0].(model.Product)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // SetDefaultPlan indicates an expected call of SetDefaultPlan.
-func (mr *MockPlanRepositoryMockRecorder) SetDefaultPlan(ctx, serviceID, plan interface{}) *gomock.Call {
+func (mr *MockPlanRepositoryMockRecorder) SetDefaultPlan(ctx, productID, plan interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDefaultPlan", reflect.TypeOf((*MockPlanRepository)(nil).SetDefaultPlan), ctx, serviceID, plan)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetDefaultPlan", reflect.TypeOf((*MockPlanRepository)(nil).SetDefaultPlan), ctx, productID, plan)
 }

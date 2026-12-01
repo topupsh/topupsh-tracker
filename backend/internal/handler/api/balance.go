@@ -14,7 +14,7 @@ import (
 )
 
 // Balance handles the routes that read balances and the ledger, and the
-// one services issue view tokens with.
+// one products issue view tokens with.
 type Balance struct {
 	controller balancectrl.Controller
 }
@@ -45,7 +45,7 @@ func (h *Balance) ListLedgerEntries(c fiber.Ctx) error {
 	return sendJSON(c, fiber.StatusOK, mapper.FromListLedgerEntriesResponseEntityToHTTPResponse(rs))
 }
 
-// CreateViewToken issues a token that lets one of the calling service's
+// CreateViewToken issues a token that lets one of the calling product's
 // users read their own credits.
 func (h *Balance) CreateViewToken(c fiber.Ctx) error {
 	rq := mapper.FromHTTPRequestToCreateViewTokenRequestEntity(c)
@@ -65,10 +65,10 @@ func (h *Balance) sendError(c fiber.Ctx, err error, msg string) error {
 	switch {
 	case errors.Is(err, balancectrl.ErrForbidden):
 		return sendError(c, fiber.StatusForbidden, err.Error())
-	case errors.Is(err, balancectrl.ErrServiceNotFound):
+	case errors.Is(err, balancectrl.ErrProductNotFound):
 		return sendError(c, fiber.StatusNotFound, err.Error())
 	case errors.Is(err, balancectrl.ErrViewerFilter),
-		errors.Is(err, balancectrl.ErrServiceRequired),
+		errors.Is(err, balancectrl.ErrProductRequired),
 		errors.Is(err, balancectrl.ErrInvalidOrg),
 		errors.Is(err, balancectrl.ErrInvalidUser),
 		errors.Is(err, balancectrl.ErrInvalidLimit):

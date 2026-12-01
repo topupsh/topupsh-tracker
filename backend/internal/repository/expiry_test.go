@@ -22,8 +22,8 @@ var _decStart = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 func addUserBucket(t *testing.T, db *gorm.DB, b model.CreditBucket) {
 	t.Helper()
-	if b.ServiceID == 0 {
-		b.ServiceID = 1
+	if b.ProductID == 0 {
+		b.ProductID = 1
 	}
 	if b.OrgID == "" {
 		b.OrgID = "o1"
@@ -36,7 +36,7 @@ func TestExpiryRepository_ExpireBuckets(t *testing.T) {
 	ctx := context.Background()
 	db, _ := newCreditDB(t)
 	repo := NewExpiryRepository(db)
-	require.NoError(t, db.Create(&model.Service{ID: 2, Name: "tmphost"}).Error)
+	require.NoError(t, db.Create(&model.Product{ID: 2, Name: "tmphost"}).Error)
 	next := ids()
 
 	// u1: November's monthly bucket and a grant both expire on Dec 1; a
@@ -46,10 +46,10 @@ func TestExpiryRepository_ExpireBuckets(t *testing.T) {
 	addUserBucket(t, db, model.CreditBucket{ID: 3, UserID: "u1", BucketType: model.BucketTypeGrant, Remaining: 7, CreatedAt: _chargeAt, ExpiresAt: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)})
 	addUserBucket(t, db, model.CreditBucket{ID: 4, UserID: "u1", BucketType: model.BucketTypeMonthly, Remaining: 10, CreatedAt: _decStart, ExpiresAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)})
 	// u2's used-up bucket has nothing to expire; u3 is in another org and
-	// u4 in another service.
+	// u4 in another product.
 	addUserBucket(t, db, model.CreditBucket{ID: 5, UserID: "u2", BucketType: model.BucketTypeMonthly, Amount: 10, CreatedAt: _novStart, ExpiresAt: _decStart})
 	addUserBucket(t, db, model.CreditBucket{ID: 6, OrgID: "o2", UserID: "u3", BucketType: model.BucketTypeGrant, Remaining: 3, CreatedAt: _novStart, ExpiresAt: _decStart})
-	addUserBucket(t, db, model.CreditBucket{ID: 7, ServiceID: 2, UserID: "u4", BucketType: model.BucketTypeGrant, Remaining: 2, CreatedAt: _novStart, ExpiresAt: _decStart})
+	addUserBucket(t, db, model.CreditBucket{ID: 7, ProductID: 2, UserID: "u4", BucketType: model.BucketTypeGrant, Remaining: 2, CreatedAt: _novStart, ExpiresAt: _decStart})
 
 	// Before Dec 1, nothing has expired.
 	rs, err := repo.ExpireBuckets(ctx, _decStart.Add(-time.Second), next)
@@ -74,7 +74,7 @@ func TestExpiryRepository_ExpireBuckets(t *testing.T) {
 		assert.Equal(t, want.balance, es[i].BalanceAfter)
 		assert.Equal(t, model.ActorTypeScheduler, es[i].ActorType)
 		assert.Equal(t, at, es[i].CreatedAt.UTC())
-		assert.Equal(t, int64(1), es[i].ServiceID)
+		assert.Equal(t, int64(1), es[i].ProductID)
 	}
 	assert.Empty(t, ledgerOf(t, db, "u2"))
 	if es := ledgerOfSubject(t, db, 1, "o2", "u3"); assert.Len(t, es, 1) {
@@ -82,7 +82,7 @@ func TestExpiryRepository_ExpireBuckets(t *testing.T) {
 		assert.Equal(t, int64(0), es[0].BalanceAfter)
 	}
 	if es := ledgerOfSubject(t, db, 2, "o1", "u4"); assert.Len(t, es, 1) {
-		assert.Equal(t, int64(2), es[0].ServiceID)
+		assert.Equal(t, int64(2), es[0].ProductID)
 	}
 
 	// Running again expires nothing more.
@@ -134,9 +134,9 @@ func TestExpiryRepository_DBErrors(t *testing.T) {
 	}
 }
 
-func TestExpiryRepository_UnknownService(t *testing.T) {
+func TestExpiryRepository_UnknownProduct(t *testing.T) {
 	db, _ := newCreditDB(t)
-	addUserBucket(t, db, model.CreditBucket{ID: 1, ServiceID: 9, UserID: "u1", BucketType: model.BucketTypeGrant, Remaining: 1, CreatedAt: _novStart, ExpiresAt: _decStart})
+	addUserBucket(t, db, model.CreditBucket{ID: 1, ProductID: 9, UserID: "u1", BucketType: model.BucketTypeGrant, Remaining: 1, CreatedAt: _novStart, ExpiresAt: _decStart})
 	_, err := NewExpiryRepository(db).ExpireBuckets(context.Background(), _decStart, ids())
 	assert.ErrorIs(t, err, ErrNotFound)
 }

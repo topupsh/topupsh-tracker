@@ -16,7 +16,7 @@ import (
 )
 
 // _expiryBatch is the most buckets one expiry transaction takes, so the
-// service lock is never held for long.
+// product lock is never held for long.
 const _expiryBatch = 500
 
 type (
@@ -47,12 +47,12 @@ func NewExpiryRepository(db *gorm.DB) ExpiryRepository {
 
 func (r *expiryRepository) ExpireBuckets(ctx context.Context, at time.Time, nextID func() int64) (ExpiryResult, error) {
 	db := r.db.WithContext(ctx)
-	var services []int64
-	if err := expired(db.Model(&model.CreditBucket{}), at).Distinct().Pluck("service_id", &services).Error; err != nil {
+	var products []int64
+	if err := expired(db.Model(&model.CreditBucket{}), at).Distinct().Pluck("product_id", &products).Error; err != nil {
 		return ExpiryResult{}, err
 	}
 	var rs ExpiryResult
-	for _, id := range services {
+	for _, id := range products {
 		for {
 			n, err := r.expireBatch(db, id, at, nextID, &rs)
 			if err != nil {
@@ -66,19 +66,19 @@ func (r *expiryRepository) ExpireBuckets(ctx context.Context, at time.Time, next
 	return rs, nil
 }
 
-// expireBatch expires up to _expiryBatch of the service's expired buckets
+// expireBatch expires up to _expiryBatch of the product's expired buckets
 // in one transaction and returns how many it found.
-func (r *expiryRepository) expireBatch(db *gorm.DB, serviceID int64, at time.Time, nextID func() int64, rs *ExpiryResult) (int, error) {
+func (r *expiryRepository) expireBatch(db *gorm.DB, productID int64, at time.Time, nextID func() int64, rs *ExpiryResult) (int, error) {
 	var buckets []model.CreditBucket
 	var credits int64
 	err := db.Transaction(func(tx *gorm.DB) error {
-		// The service lock is what charges and grants take too: after it,
+		// The product lock is what charges and grants take too: after it,
 		// the buckets read here can't change under the transaction, and a
 		// concurrent run waits, then finds them expired.
-		if _, err := lockService(tx, serviceID); err != nil {
+		if _, err := lockProduct(tx, productID); err != nil {
 			return err
 		}
-		if err := expired(tx.Where("service_id = ?", serviceID), at).
+		if err := expired(tx.Where("product_id = ?", productID), at).
 			Order("org_mapping_id, user_mapping_id, created_at, id").Limit(_expiryBatch).Find(&buckets).Error; err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func (r *expiryRepository) expireBatch(db *gorm.DB, serviceID int64, at time.Tim
 				// so the sum over all of the user's buckets is the balance
 				// before this run's expiries.
 				if err := tx.Model(&model.CreditBucket{}).
-					Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", serviceID, b.OrgMappingID, b.UserMappingID).
+					Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", productID, b.OrgMappingID, b.UserMappingID).
 					Select("COALESCE(SUM(remaining), 0)").Scan(&balance).Error; err != nil {
 					return err
 				}
@@ -101,7 +101,7 @@ func (r *expiryRepository) expireBatch(db *gorm.DB, serviceID int64, at time.Tim
 			balance -= left
 			credits += left
 			if err := tx.Create(&model.LedgerEntry{
-				ID: nextID(), CreatedAt: at, ServiceID: serviceID, OrgMappingID: b.OrgMappingID, UserMappingID: b.UserMappingID,
+				ID: nextID(), CreatedAt: at, ProductID: productID, OrgMappingID: b.OrgMappingID, UserMappingID: b.UserMappingID,
 				EntryType: model.EntryTypeExpiry, Amount: -left, BalanceAfter: balance, ActorType: model.ActorTypeScheduler,
 			}).Error; err != nil {
 				return err

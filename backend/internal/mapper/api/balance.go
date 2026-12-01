@@ -30,7 +30,7 @@ func FromHTTPRequestToGetBalanceRequestEntity(c fiber.Ctx) *entity.GetBalanceReq
 	if !ok {
 		return nil
 	}
-	return &entity.GetBalanceRequest{Reader: rd, ServiceName: c.Query("service"), OrgID: c.Query("org"), UserID: c.Query("user")}
+	return &entity.GetBalanceRequest{Reader: rd, ProductName: c.Query("product"), OrgID: c.Query("org"), UserID: c.Query("user")}
 }
 
 // FromGetBalanceResponseEntityToHTTPResponse renders a balance.
@@ -47,10 +47,10 @@ func FromGetBalanceResponseEntityToHTTPResponse(rs *entity.GetBalanceResponse) [
 		}
 	}
 	return marshal(view.Balance{
-		Service:   b.Service.Name,
+		Product:   b.Product.Name,
 		Org:       b.OrgID,
 		User:      b.UserID,
-		Limited:   b.Service.Enabled,
+		Limited:   b.Product.Enabled,
 		Balance:   b.Credits,
 		Available: b.Available,
 		Plan:      optional(b.Plan),
@@ -73,7 +73,7 @@ func FromHTTPRequestToListLedgerEntriesRequestEntity(c fiber.Ctx) *entity.ListLe
 	}
 	return &entity.ListLedgerEntriesRequest{
 		Reader:      rd,
-		ServiceName: c.Query("service"),
+		ProductName: c.Query("product"),
 		OrgID:       c.Query("org"),
 		UserID:      c.Query("user"),
 		Cursor:      cursor,
@@ -87,7 +87,7 @@ func FromListLedgerEntriesResponseEntityToHTTPResponse(rs *entity.ListLedgerEntr
 	for i, e := range rs.Entries {
 		v.Entries[i] = view.LedgerEntry{
 			ID:           FromIDToBase62(e.ID),
-			Service:      e.ServiceName,
+			Product:      e.ProductName,
 			Org:          e.OrgID,
 			User:         e.UserID,
 			Kind:         string(e.Kind),
@@ -105,14 +105,14 @@ func FromListLedgerEntriesResponseEntityToHTTPResponse(rs *entity.ListLedgerEntr
 }
 
 // FromHTTPRequestToCreateViewTokenRequestEntity reads POST
-// /api/v1/view-tokens for the authenticated service.
+// /api/v1/view-tokens for the authenticated product.
 func FromHTTPRequestToCreateViewTokenRequestEntity(c fiber.Ctx) *entity.CreateViewTokenRequest {
 	var rq view.CreateViewTokenRequest
-	serviceID, ok := c.Locals(LocalServiceID).(int64)
+	productID, ok := c.Locals(LocalProductID).(int64)
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || !ok {
 		return nil
 	}
-	return &entity.CreateViewTokenRequest{ServiceID: serviceID, OrgID: rq.Org, UserID: rq.User}
+	return &entity.CreateViewTokenRequest{ProductID: productID, OrgID: rq.Org, UserID: rq.User}
 }
 
 // FromCreateViewTokenResponseEntityToHTTPResponse renders a view token.
@@ -123,7 +123,7 @@ func FromCreateViewTokenResponseEntityToHTTPResponse(rs *entity.CreateViewTokenR
 // FromHTTPRequestToAuthenticateViewerRequestEntity reads the view token in
 // "Authorization: Bearer <token>".
 func FromHTTPRequestToAuthenticateViewerRequestEntity(c fiber.Ctx) *entity.AuthenticateViewerRequest {
-	rq := FromHTTPRequestToAuthenticateServiceRequestEntity(c)
+	rq := FromHTTPRequestToAuthenticateProductRequestEntity(c)
 	if rq == nil {
 		return nil
 	}
@@ -133,8 +133,8 @@ func FromHTTPRequestToAuthenticateViewerRequestEntity(c fiber.Ctx) *entity.Authe
 // localReader is who the reader auth middleware authenticated; ok is false
 // when it authenticated no one.
 func localReader(c fiber.Ctx) (entity.Reader, bool) {
-	if id, ok := c.Locals(LocalServiceID).(int64); ok {
-		return entity.Reader{ServiceID: id}, true
+	if id, ok := c.Locals(LocalProductID).(int64); ok {
+		return entity.Reader{ProductID: id}, true
 	}
 	if v, ok := c.Locals(LocalViewer).(entity.Viewer); ok {
 		return entity.Reader{Viewer: &v}, true
@@ -145,12 +145,12 @@ func localReader(c fiber.Ctx) (entity.Reader, bool) {
 	return entity.Reader{}, false
 }
 
-// actorName is who made e as the API shows it: the service's name, root
+// actorName is who made e as the API shows it: the product's name, root
 // for the admin or scheduler for the credit jobs.
 func actorName(e entity.LedgerEntry) string {
 	switch e.Actor {
-	case entity.ActorKindService:
-		return e.ServiceName
+	case entity.ActorKindProduct:
+		return e.ProductName
 	case entity.ActorKindAdmin:
 		return "root"
 	}

@@ -19,35 +19,35 @@ import (
 )
 
 // ErrPlanInUse is returned when deleting a plan that an org or user is on
-// or that is its service's default.
+// or that is its product's default.
 const ErrPlanInUse errstr = "plan is in use"
 
 type (
-	// PlanRepository persists a service's plans and who is on them.
+	// PlanRepository persists a product's plans and who is on them.
 	PlanRepository interface {
-		// ListPlans returns the service's plans with their limits, ordered
+		// ListPlans returns the product's plans with their limits, ordered
 		// by name.
-		ListPlans(ctx context.Context, serviceID int64) ([]model.Plan, error)
-		// SavePlan creates the plan named p.Name of p.ServiceID, with p.ID,
+		ListPlans(ctx context.Context, productID int64) ([]model.Plan, error)
+		// SavePlan creates the plan named p.Name of p.ProductID, with p.ID,
 		// or updates it, and replaces its limits with p.Limits. nextID
 		// gives the limits' IDs. It returns ErrNotFound for an unknown
-		// service.
+		// product.
 		SavePlan(ctx context.Context, p model.Plan, nextID func() int64) (model.Plan, error)
-		// DeletePlan deletes the service's plan named name and its limits.
-		// It returns ErrNotFound for an unknown service or plan and
+		// DeletePlan deletes the product's plan named name and its limits.
+		// It returns ErrNotFound for an unknown product or plan and
 		// ErrPlanInUse for a plan an org or user is on or that is the
-		// service's default.
-		DeletePlan(ctx context.Context, serviceID int64, name string) error
+		// product's default.
+		DeletePlan(ctx context.Context, productID int64, name string) error
 		// AssignPlan puts the org, or one user of it when userID is not
-		// empty, on the service's plan named plan, at at; an empty plan
+		// empty, on the product's plan named plan, at at; an empty plan
 		// takes the org or user off its plan. nextID gives the IDs of the
 		// assignment and of new mappings. It returns ErrNotFound for an
-		// unknown service or plan.
-		AssignPlan(ctx context.Context, serviceID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error
-		// SetDefaultPlan puts the orgs of the service that are on no plan
+		// unknown product or plan.
+		AssignPlan(ctx context.Context, productID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error
+		// SetDefaultPlan puts the orgs of the product that are on no plan
 		// of their own on its plan named plan; an empty plan puts them on
-		// none. It returns ErrNotFound for an unknown service or plan.
-		SetDefaultPlan(ctx context.Context, serviceID int64, plan string) (model.Service, error)
+		// none. It returns ErrNotFound for an unknown product or plan.
+		SetDefaultPlan(ctx context.Context, productID int64, plan string) (model.Product, error)
 	}
 
 	planRepository struct {
@@ -60,10 +60,10 @@ func NewPlanRepository(db *gorm.DB) PlanRepository {
 	return &planRepository{db: db}
 }
 
-func (r *planRepository) ListPlans(ctx context.Context, serviceID int64) ([]model.Plan, error) {
+func (r *planRepository) ListPlans(ctx context.Context, productID int64) ([]model.Plan, error) {
 	db := r.db.WithContext(ctx)
 	var plans []model.Plan
-	if err := db.Where("service_id = ?", serviceID).Order("name").Find(&plans).Error; err != nil {
+	if err := db.Where("product_id = ?", productID).Order("name").Find(&plans).Error; err != nil {
 		return nil, err
 	}
 	ids := make([]int64, len(plans))
@@ -83,18 +83,18 @@ func (r *planRepository) ListPlans(ctx context.Context, serviceID int64) ([]mode
 func (r *planRepository) SavePlan(ctx context.Context, p model.Plan, nextID func() int64) (model.Plan, error) {
 	var saved model.Plan
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// Charges read the limits under the service lock, so none sees a
+		// Charges read the limits under the product lock, so none sees a
 		// plan with half of its new limits.
-		if _, err := lockService(tx, p.ServiceID); err != nil {
+		if _, err := lockProduct(tx, p.ProductID); err != nil {
 			return err
 		}
 		if err := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "service_id"}, {Name: "name"}},
+			Columns:   []clause.Column{{Name: "product_id"}, {Name: "name"}},
 			DoUpdates: clause.AssignmentColumns([]string{"updated_at"}),
 		}).Create(&p).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("service_id = ? AND name = ?", p.ServiceID, p.Name).First(&saved).Error; err != nil {
+		if err := tx.Where("product_id = ? AND name = ?", p.ProductID, p.Name).First(&saved).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("plan_id = ?", saved.ID).Delete(&model.PlanLimit{}).Error; err != nil {
@@ -118,13 +118,13 @@ func (r *planRepository) SavePlan(ctx context.Context, p model.Plan, nextID func
 	return saved, nil
 }
 
-func (r *planRepository) DeletePlan(ctx context.Context, serviceID int64, name string) error {
+func (r *planRepository) DeletePlan(ctx context.Context, productID int64, name string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		s, err := lockService(tx, serviceID)
+		s, err := lockProduct(tx, productID)
 		if err != nil {
 			return err
 		}
-		p, err := findPlan(tx, serviceID, name)
+		p, err := findPlan(tx, productID, name)
 		if err != nil {
 			return err
 		}
@@ -145,48 +145,48 @@ func (r *planRepository) DeletePlan(ctx context.Context, serviceID int64, name s
 	})
 }
 
-func (r *planRepository) AssignPlan(ctx context.Context, serviceID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error {
+func (r *planRepository) AssignPlan(ctx context.Context, productID int64, orgID, userID, plan string, at time.Time, nextID func() int64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := lockService(tx, serviceID); err != nil {
+		if _, err := lockProduct(tx, productID); err != nil {
 			return err
 		}
-		org, err := mapOrg(tx, nextID, serviceID, orgID)
+		org, err := mapOrg(tx, nextID, productID, orgID)
 		if err != nil {
 			return err
 		}
 		var user int64
 		if userID != "" {
-			if org, user, err = mapUser(tx, nextID, serviceID, orgID, userID); err != nil {
+			if org, user, err = mapUser(tx, nextID, productID, orgID, userID); err != nil {
 				return err
 			}
 		}
-		subject := tx.Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", serviceID, org, user)
+		subject := tx.Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", productID, org, user)
 		if plan == "" {
 			return subject.Delete(&model.PlanAssignment{}).Error
 		}
-		p, err := findPlan(tx, serviceID, plan)
+		p, err := findPlan(tx, productID, plan)
 		if err != nil {
 			return err
 		}
 		return tx.Select("*").Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "service_id"}, {Name: "org_mapping_id"}, {Name: "user_mapping_id"}},
+			Columns:   []clause.Column{{Name: "product_id"}, {Name: "org_mapping_id"}, {Name: "user_mapping_id"}},
 			DoUpdates: clause.AssignmentColumns([]string{"plan_id", "updated_at"}),
 		}).Create(&model.PlanAssignment{
-			ID: nextID(), CreatedAt: at, UpdatedAt: at, ServiceID: serviceID, OrgMappingID: org, UserMappingID: user, PlanID: p.ID,
+			ID: nextID(), CreatedAt: at, UpdatedAt: at, ProductID: productID, OrgMappingID: org, UserMappingID: user, PlanID: p.ID,
 		}).Error
 	})
 }
 
-func (r *planRepository) SetDefaultPlan(ctx context.Context, serviceID int64, plan string) (model.Service, error) {
-	var s model.Service
+func (r *planRepository) SetDefaultPlan(ctx context.Context, productID int64, plan string) (model.Product, error) {
+	var s model.Product
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
-		if s, err = lockService(tx, serviceID); err != nil {
+		if s, err = lockProduct(tx, productID); err != nil {
 			return err
 		}
 		s.DefaultPlanID = nil
 		if plan != "" {
-			p, err := findPlan(tx, serviceID, plan)
+			p, err := findPlan(tx, productID, plan)
 			if err != nil {
 				return err
 			}
@@ -196,15 +196,15 @@ func (r *planRepository) SetDefaultPlan(ctx context.Context, serviceID int64, pl
 		return tx.Model(&s).Updates(map[string]any{"default_plan_id": s.DefaultPlanID}).Error
 	})
 	if err != nil {
-		return model.Service{}, err
+		return model.Product{}, err
 	}
 	return s, nil
 }
 
-// findPlan returns the service's plan named name, without its limits.
-func findPlan(q *gorm.DB, serviceID int64, name string) (model.Plan, error) {
+// findPlan returns the product's plan named name, without its limits.
+func findPlan(q *gorm.DB, productID int64, name string) (model.Plan, error) {
 	var p model.Plan
-	err := q.Where("service_id = ? AND name = ?", serviceID, name).First(&p).Error
+	err := q.Where("product_id = ? AND name = ?", productID, name).First(&p).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.Plan{}, ErrNotFound
 	}
@@ -233,7 +233,7 @@ type SubjectPlans struct {
 	// User is the user's plan: their own, else their org's. Its user
 	// limits apply; nil means no plan.
 	User *model.Plan
-	// Org is the org's plan: its own, else the service's default. Its org
+	// Org is the org's plan: its own, else the product's default. Its org
 	// limits apply; nil means no plan.
 	Org *model.Plan
 }
@@ -261,9 +261,9 @@ func (sp SubjectPlans) Limits() []model.PlanLimit {
 
 // subjectPlans reads the plans of a user of s's org, by their mapping IDs,
 // with their limits; a zero user reads the org's only.
-func subjectPlans(q *gorm.DB, s model.Service, org, user int64) (SubjectPlans, error) {
+func subjectPlans(q *gorm.DB, s model.Product, org, user int64) (SubjectPlans, error) {
 	var as []model.PlanAssignment
-	if err := q.Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id IN ?", s.ID, org, []int64{0, user}).
+	if err := q.Where("product_id = ? AND org_mapping_id = ? AND user_mapping_id IN ?", s.ID, org, []int64{0, user}).
 		Find(&as).Error; err != nil {
 		return SubjectPlans{}, err
 	}

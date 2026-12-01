@@ -9,7 +9,7 @@ import "time"
 type (
 	// CreateChargeRequest asks to spend a user's credits for an operation.
 	CreateChargeRequest struct {
-		ServiceID int64
+		ProductID int64
 		RequestID string
 		OrgID     string
 		UserID    string
@@ -19,7 +19,7 @@ type (
 
 	// CreateChargeResponse is the charge's outcome.
 	CreateChargeResponse struct {
-		// Limited is false while the service's switch is off: the charge
+		// Limited is false while the product's switch is off: the charge
 		// succeeded without spending or recording anything.
 		Limited bool
 		Charge  Charge
@@ -31,14 +31,14 @@ type (
 	// CreateRefundRequest asks to refund the charge of ChargeRequestID;
 	// RequestID is the refund's own request.
 	CreateRefundRequest struct {
-		ServiceID       int64
+		ProductID       int64
 		RequestID       string
 		ChargeRequestID string
 	}
 
 	// CreateRefundResponse is the refund.
 	CreateRefundResponse struct {
-		// Limited is false for an unknown charge while the service's
+		// Limited is false for an unknown charge while the product's
 		// switch is off.
 		Limited bool
 		Refund  Refund

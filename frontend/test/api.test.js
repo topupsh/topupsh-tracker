@@ -200,79 +200,79 @@ describe('credit admin api', () => {
     globalThis.fetch = vi.fn()
   })
 
-  it('listServices unwraps the services', async () => {
+  it('listProducts unwraps the products', async () => {
     const api = await loadApi('')
-    fetch.mockResolvedValueOnce(json({ services: [{ name: 'mesher' }] }))
-    expect(await api.listServices()).toEqual([{ name: 'mesher' }])
-    expect(fetch).toHaveBeenCalledWith('/api/v1/services', GET)
+    fetch.mockResolvedValueOnce(json({ products: [{ name: 'mesher' }] }))
+    expect(await api.listProducts()).toEqual([{ name: 'mesher' }])
+    expect(fetch).toHaveBeenCalledWith('/api/v1/products', GET)
   })
 
-  it('creates and revokes service keys', async () => {
+  it('creates and revokes product keys', async () => {
     const api = await loadApi('')
     fetch.mockResolvedValueOnce(json({ apiKey: { id: 'k1' }, key: 'tpk_x' }, 201))
-    expect(await api.createServiceKey('my svc')).toEqual({ apiKey: { id: 'k1' }, key: 'tpk_x' })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/my%20svc/keys', { method: 'POST', credentials: 'same-origin' })
+    expect(await api.createProductKey('my svc')).toEqual({ apiKey: { id: 'k1' }, key: 'tpk_x' })
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/my%20svc/keys', { method: 'POST', credentials: 'same-origin' })
 
     fetch.mockResolvedValueOnce({ ok: true, status: 204, json: async () => null })
-    await api.revokeServiceKey('mesher', 'k1')
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/keys/k1', { method: 'DELETE', credentials: 'same-origin' })
+    await api.revokeProductKey('mesher', 'k1')
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/keys/k1', { method: 'DELETE', credentials: 'same-origin' })
 
     fetch.mockResolvedValueOnce(json({ error: 'key not found' }, 404))
-    await expect(api.revokeServiceKey('mesher', 'k2')).rejects.toMatchObject({ message: 'key not found', status: 404 })
+    await expect(api.revokeProductKey('mesher', 'k2')).rejects.toMatchObject({ message: 'key not found', status: 404 })
     fetch.mockResolvedValueOnce(json({}, 500))
-    await expect(api.createServiceKey('mesher')).rejects.toThrow('Failed to create API key (500)')
+    await expect(api.createProductKey('mesher')).rejects.toThrow('Failed to create API key (500)')
   })
 
   it('sets the switch, the defaults and org limits', async () => {
     const api = await loadApi('')
     fetch.mockResolvedValue(json({ name: 'mesher' }))
-    await api.setServiceEnabled('mesher', true)
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/enabled', withBody('PUT', { enabled: true }))
-    await api.setServiceDefaults('mesher', 'pro')
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/defaults', withBody('PUT', { plan: 'pro' }))
-    await api.setServiceDefaults('mesher', '')
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/defaults', withBody('PUT', { plan: null }))
+    await api.setProductEnabled('mesher', true)
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/enabled', withBody('PUT', { enabled: true }))
+    await api.setProductDefaults('mesher', 'pro')
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/defaults', withBody('PUT', { plan: 'pro' }))
+    await api.setProductDefaults('mesher', '')
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/defaults', withBody('PUT', { plan: null }))
   })
 
   it('manages plans and who is on them', async () => {
     const api = await loadApi('')
-    fetch.mockResolvedValueOnce(json({ service: 'mesher', plans: [{ name: 'pro' }] }))
+    fetch.mockResolvedValueOnce(json({ product: 'mesher', plans: [{ name: 'pro' }] }))
     expect(await api.listPlans('mesher')).toEqual([{ name: 'pro' }])
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans', GET)
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/plans', GET)
 
     const limits = [{ scope: 'user', window: 'session', unit: 'hour', count: 5, credits: 10 }]
     fetch.mockResolvedValueOnce(json({ name: 'pro x', limits }))
     expect(await api.savePlan('mesher', 'pro x', limits)).toEqual({ name: 'pro x', limits })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans/pro%20x', withBody('PUT', { limits }))
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/plans/pro%20x', withBody('PUT', { limits }))
 
     fetch.mockResolvedValueOnce(json(null, 204))
     expect(await api.deletePlan('mesher', 'pro')).toBeUndefined()
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans/pro', expect.objectContaining({ method: 'DELETE' }))
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/plans/pro', expect.objectContaining({ method: 'DELETE' }))
 
     fetch.mockResolvedValue(json({}))
     await api.assignPlan('mesher', { org: 'o/1', plan: 'pro' })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o%2F1/plan', withBody('PUT', { service: 'mesher', plan: 'pro' }))
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o%2F1/plan', withBody('PUT', { product: 'mesher', plan: 'pro' }))
     await api.assignPlan('mesher', { org: 'o1', user: 'u/1', plan: '' })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o1/users/u%2F1/plan', withBody('PUT', { service: 'mesher', plan: null }))
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o1/users/u%2F1/plan', withBody('PUT', { product: 'mesher', plan: null }))
   })
 
   it('lists org and user usage', async () => {
     const api = await loadApi('')
     fetch.mockResolvedValueOnce(json({ orgs: [{ org: 'o1' }] }))
     expect(await api.listOrgUsage('mesher')).toEqual([{ org: 'o1' }])
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/orgs', GET)
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/orgs', GET)
 
     fetch.mockResolvedValue(json({ users: [], truncated: false }))
     expect(await api.listUserUsage('mesher')).toEqual({ users: [], truncated: false })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/users', GET)
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/users', GET)
     await api.listUserUsage('mesher', 'o 1')
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/users?org=o+1', GET)
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/products/mesher/users?org=o+1', GET)
   })
 
   it('creates a grant', async () => {
     const api = await loadApi('')
     fetch.mockResolvedValueOnce(json({ id: 'g1' }, 201))
-    const grant = { service: 'mesher', org: 'o1', user: 'u1', credits: 5 }
+    const grant = { product: 'mesher', org: 'o1', user: 'u1', credits: 5 }
     expect(await api.createGrant(grant)).toEqual({ id: 'g1' })
     expect(fetch).toHaveBeenLastCalledWith('/api/v1/grants', withBody('POST', grant))
   })
@@ -282,8 +282,8 @@ describe('credit admin api', () => {
     fetch.mockResolvedValue(json({ entries: [] }))
     expect(await api.listLedger()).toEqual({ entries: [] })
     expect(fetch).toHaveBeenLastCalledWith('/api/v1/ledger?limit=50', GET)
-    await api.listLedger({ service: 'mesher', org: 'o1', user: 'u1', cursor: 'c' })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/ledger?limit=50&service=mesher&org=o1&user=u1&cursor=c', GET)
+    await api.listLedger({ product: 'mesher', org: 'o1', user: 'u1', cursor: 'c' })
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/ledger?limit=50&product=mesher&org=o1&user=u1&cursor=c', GET)
   })
 })
 

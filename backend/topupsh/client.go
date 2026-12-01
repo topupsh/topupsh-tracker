@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package topupsh is the client services (mesher, tmphost, ...) call
+// Package topupsh is the client products (mesher, tmphost, ...) call
 // topup.sh's credit API with: Charge, Refund, Balance, Ledger and ViewToken.
 //
 // Every operation has a short timeout and retries network errors, 5xx and
@@ -51,7 +51,7 @@ const (
 type Config struct {
 	// BaseURL is topup.sh's address, e.g. https://topup.sh.
 	BaseURL string
-	// APIKey is the service's key (tpk_...).
+	// APIKey is the product's key (tpk_...).
 	APIKey string
 	// Timeout bounds one operation, retries included; DefaultTimeout when 0.
 	Timeout time.Duration

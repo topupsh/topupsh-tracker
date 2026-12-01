@@ -25,7 +25,7 @@ const PLANS = [{ name: 'free', limits: [] }, { name: 'team', limits: [] }]
 async function mountOrgs(orgs = ORGS) {
   listOrgUsage.mockResolvedValue(orgs)
   listPlans.mockResolvedValue(PLANS)
-  const wrapper = mount(CreditOrgs, { props: { service: 'mesher' } })
+  const wrapper = mount(CreditOrgs, { props: { product: 'mesher' } })
   await flushPromises()
   return wrapper
 }
@@ -41,7 +41,7 @@ describe('CreditOrgs', () => {
   it('lists orgs with their plans and org windows', async () => {
     listOrgUsage.mockReturnValueOnce(new Promise(() => {}))
     listPlans.mockResolvedValueOnce([])
-    expect(mount(CreditOrgs, { props: { service: 'mesher' } }).find('[data-test="orgs-loading"]').exists()).toBe(true)
+    expect(mount(CreditOrgs, { props: { product: 'mesher' } }).find('[data-test="orgs-loading"]').exists()).toBe(true)
 
     const wrapper = await mountOrgs()
     expect(listOrgUsage).toHaveBeenCalledWith('mesher')
@@ -66,7 +66,7 @@ describe('CreditOrgs', () => {
 
     const err = new Error('boom')
     listOrgUsage.mockRejectedValueOnce(err)
-    const failed = mount(CreditOrgs, { props: { service: 'mesher' } })
+    const failed = mount(CreditOrgs, { props: { product: 'mesher' } })
     await flushPromises()
     expect(failed.emitted('error')).toEqual([[err]])
   })

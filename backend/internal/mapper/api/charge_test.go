@@ -17,30 +17,30 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
 )
 
-// asService runs fn with the service ID the service auth middleware stores,
-// unless serviceID is nil.
-func asService(serviceID any, fn func(c fiber.Ctx)) func(c fiber.Ctx) {
+// asProduct runs fn with the product ID the product auth middleware stores,
+// unless productID is nil.
+func asProduct(productID any, fn func(c fiber.Ctx)) func(c fiber.Ctx) {
 	return func(c fiber.Ctx) {
-		if serviceID != nil {
-			c.Locals(LocalServiceID, serviceID)
+		if productID != nil {
+			c.Locals(LocalProductID, productID)
 		}
 		fn(c)
 	}
 }
 
 func TestFromHTTPRequestToCreateChargeRequestEntity(t *testing.T) {
-	read := func(serviceID any, body string) *entity.CreateChargeRequest {
+	read := func(productID any, body string) *entity.CreateChargeRequest {
 		var got *entity.CreateChargeRequest
-		run(t, "/charges", httptest.NewRequest(http.MethodGet, "/charges", strings.NewReader(body)), asService(serviceID, func(c fiber.Ctx) {
+		run(t, "/charges", httptest.NewRequest(http.MethodGet, "/charges", strings.NewReader(body)), asProduct(productID, func(c fiber.Ctx) {
 			got = FromHTTPRequestToCreateChargeRequestEntity(c)
 		}))
 		return got
 	}
 	body := `{"requestId":"r1","org":"o1","user":"u1","credits":2,"operation":"tool"}`
-	assert.Equal(t, &entity.CreateChargeRequest{ServiceID: 7, RequestID: "r1", OrgID: "o1", UserID: "u1", Credits: 2, Operation: "tool"}, read(int64(7), body))
-	assert.Equal(t, &entity.CreateChargeRequest{ServiceID: 7}, read(int64(7), `{}`), "the controller checks the fields")
+	assert.Equal(t, &entity.CreateChargeRequest{ProductID: 7, RequestID: "r1", OrgID: "o1", UserID: "u1", Credits: 2, Operation: "tool"}, read(int64(7), body))
+	assert.Equal(t, &entity.CreateChargeRequest{ProductID: 7}, read(int64(7), `{}`), "the controller checks the fields")
 	assert.Nil(t, read(int64(7), `nope`))
-	assert.Nil(t, read(nil, body), "no authenticated service")
+	assert.Nil(t, read(nil, body), "no authenticated product")
 }
 
 func TestFromCreateChargeResponseEntityToHTTPResponse(t *testing.T) {
@@ -69,16 +69,16 @@ func TestFromCreateChargeResponseEntityToHTTPResponse(t *testing.T) {
 }
 
 func TestFromHTTPRequestToCreateRefundRequestEntity(t *testing.T) {
-	read := func(serviceID any, body string) *entity.CreateRefundRequest {
+	read := func(productID any, body string) *entity.CreateRefundRequest {
 		var got *entity.CreateRefundRequest
-		run(t, "/refunds", httptest.NewRequest(http.MethodGet, "/refunds", strings.NewReader(body)), asService(serviceID, func(c fiber.Ctx) {
+		run(t, "/refunds", httptest.NewRequest(http.MethodGet, "/refunds", strings.NewReader(body)), asProduct(productID, func(c fiber.Ctx) {
 			got = FromHTTPRequestToCreateRefundRequestEntity(c)
 		}))
 		return got
 	}
-	assert.Equal(t, &entity.CreateRefundRequest{ServiceID: 7, RequestID: "f1", ChargeRequestID: "r1"}, read(int64(7), `{"requestId":"f1","chargeRequestId":"r1"}`))
+	assert.Equal(t, &entity.CreateRefundRequest{ProductID: 7, RequestID: "f1", ChargeRequestID: "r1"}, read(int64(7), `{"requestId":"f1","chargeRequestId":"r1"}`))
 	assert.Nil(t, read(int64(7), `nope`))
-	assert.Nil(t, read("7", `{"requestId":"r1"}`), "the service ID must be an int64")
+	assert.Nil(t, read("7", `{"requestId":"r1"}`), "the product ID must be an int64")
 }
 
 func TestFromCreateRefundResponseEntityToHTTPResponse(t *testing.T) {

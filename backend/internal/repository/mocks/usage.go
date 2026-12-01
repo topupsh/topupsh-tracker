@@ -38,7 +38,7 @@ func (m *MockUsageRepository) EXPECT() *MockUsageRepositoryMockRecorder {
 }
 
 // ListOrgUsage mocks base method.
-func (m *MockUsageRepository) ListOrgUsage(ctx context.Context, s model.Service, at time.Time) ([]repository.OrgUsage, error) {
+func (m *MockUsageRepository) ListOrgUsage(ctx context.Context, s model.Product, at time.Time) ([]repository.OrgUsage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListOrgUsage", ctx, s, at)
 	ret0, _ := ret[0].([]repository.OrgUsage)
@@ -53,7 +53,7 @@ func (mr *MockUsageRepositoryMockRecorder) ListOrgUsage(ctx, s, at interface{}) 
 }
 
 // ListUserUsage mocks base method.
-func (m *MockUsageRepository) ListUserUsage(ctx context.Context, s model.Service, orgID string, at time.Time, limit int) ([]repository.UserUsage, error) {
+func (m *MockUsageRepository) ListUserUsage(ctx context.Context, s model.Product, orgID string, at time.Time, limit int) ([]repository.UserUsage, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ListUserUsage", ctx, s, orgID, at, limit)
 	ret0, _ := ret[0].([]repository.UserUsage)
