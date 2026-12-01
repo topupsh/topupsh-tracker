@@ -1,0 +1,32 @@
+# Copyright 2026 Contextual, Inc.
+# This notice may not be modified or removed.
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Licence review
+
+# A pull request may not add or change a dependency whose licence is not on
+# the list below. Only dependencies the pull request touches are checked, never
+# ones already on main, and development-only ones are skipped, since they are
+# not shipped. Not filtered by path, for the reason copyright.yml gives.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  licences:
+    name: New dependencies have allowed licences
+    runs-on: ubuntu-latest
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # Licences only: vulnerabilities are Dependabot's job.
+          vulnerability-check: false
+          allow-licenses: >-
+            MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD,
+            MPL-2.0, BlueOak-1.0.0, CC0-1.0, CC-BY-4.0, OFL-1.1, Zlib,
+            Python-2.0, WTFPL, Unlicense,
+            LicenseRef-scancode-google-patent-license-golang,
+            LicenseRef-scancode-unicode

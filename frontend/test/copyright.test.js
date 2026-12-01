@@ -33,6 +33,8 @@ describe('kindOf', () => {
     expect(kindOf('cli/Makefile')).toBe('Makefile')
     expect(kindOf('a/install.sh')).toBe('.sh')
     expect(kindOf('Dockerfile.dev')).toBe('.dev')
+    expect(kindOf('.githooks/pre-push')).toBe('.sh')
+    expect(kindOf('.githooks/sub/pre-push')).toBe('')
     expect(kindOf(undefined)).toBe('')
   })
 })

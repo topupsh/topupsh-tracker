@@ -1,0 +1,27 @@
+#!/bin/sh
+# Copyright 2026 Contextual, Inc.
+# This notice may not be modified or removed.
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Refuses a push whose tree has lost the copyright notice.
+#
+# It runs the same script CI's Copyright workflow runs, over the whole tree, so
+# a green local run means a green CI run.
+#
+# Install with: make hooks
+# Skip once with: git push --no-verify
+
+set -e
+
+# A machine that cannot run node is not one this should stop from pushing.
+command -v node >/dev/null 2>&1 || exit 0
+
+repo_root=$(git rev-parse --show-toplevel)
+
+if ! node "$repo_root/frontend/scripts/copyright.mjs"; then
+    printf '\npre-push: refused, see above.\n'
+    printf 'Fix with: make copyright-fix\n'
+    exit 1
+fi
+
+exit 0

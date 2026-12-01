@@ -2,7 +2,7 @@
 # This notice may not be modified or removed.
 # SPDX-License-Identifier: AGPL-3.0-only
 
-.PHONY: build frontend backend test test-backend test-frontend coverage mocks lint lint-backend lint-frontend copyright copyright-fix docker dev dev-backend dev-frontend
+.PHONY: build frontend backend test test-backend test-frontend coverage mocks lint lint-backend lint-frontend copyright copyright-fix fmt hooks docker dev dev-backend dev-frontend
 
 PUBLIC := backend/cmd/server/public
 
@@ -46,6 +46,18 @@ copyright:
 
 copyright-fix:
 	node frontend/scripts/copyright.mjs --fix
+
+# Format all Go sources. The pre-commit hook formats only staged files; this is
+# the whole-tree version.
+fmt:
+	gofmt -w backend/
+
+# Point git at the tracked hooks in .githooks so every clone shares them:
+#   pre-commit  formats staged Go files
+#   pre-push    refuses a tree that has lost its copyright notice
+hooks:
+	git config core.hooksPath .githooks
+	chmod +x .githooks/*
 
 # Run the API and the Vite dev server together; open http://localhost:5173.
 # Ctrl-C stops both. Use dev-backend/dev-frontend to run them in separate terminals.
