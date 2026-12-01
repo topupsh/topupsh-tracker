@@ -23,9 +23,12 @@ type (
 		// when it is empty.
 		RequestID   string
 		ProductName string
-		OrgID       string
-		UserID      string
-		Credits     int64
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
+		OrgID           string
+		UserID          string
+		Credits         int64
 	}
 
 	// CreateGrantResponse is the new grant bucket and its ledger entry.
@@ -39,6 +42,9 @@ type (
 	// no plan of their own on one of its plans.
 	SetProductDefaultsRequest struct {
 		ProductName string
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
 		// Plan is the default plan's name; empty for none.
 		Plan string
 	}
@@ -68,6 +74,9 @@ type (
 	// ListPlansRequest asks for a product's plans.
 	ListPlansRequest struct {
 		ProductName string
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
 	}
 
 	// ListPlansResponse is the product's plans, ordered by name.
@@ -79,8 +88,11 @@ type (
 	// SavePlanRequest creates a product's plan, or replaces its limits.
 	SavePlanRequest struct {
 		ProductName string
-		Name        string
-		Limits      []PlanLimit
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
+		Name            string
+		Limits          []PlanLimit
 	}
 
 	// SavePlanResponse is the saved plan.
@@ -92,7 +104,10 @@ type (
 	// DeletePlanRequest deletes a product's plan that nobody is on.
 	DeletePlanRequest struct {
 		ProductName string
-		Name        string
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
+		Name            string
 	}
 
 	// DeletePlanResponse is empty.
@@ -102,7 +117,10 @@ type (
 	// plan.
 	AssignPlanRequest struct {
 		ProductName string
-		OrgID       string
+		// CallerProductID is the product whose API key made the call; a key
+		// manages only its own product. 0 for the root admin.
+		CallerProductID int64
+		OrgID           string
 		// UserID is empty to assign the whole org.
 		UserID string
 		// Plan is the plan's name; empty takes the org or user off its

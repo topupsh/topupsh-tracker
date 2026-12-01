@@ -2,8 +2,10 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package creditadmin holds the admin's credit settings: the per-product
-// switch, org and user limits, and grants.
+// Package creditadmin holds the credit settings: the per-product switch,
+// plans, default plans, plan assignments and grants. The root admin changes
+// all of them; a product's API key manages its own product's plans,
+// default plan, plan assignments and grants.
 package creditadmin
 
 //go:generate mockgen -source=creditadmin.go -destination=mocks/creditadmin.go -package=mocks
@@ -75,6 +77,9 @@ const (
 	// ErrRequestConflict is returned when a grant's request ID was used
 	// before.
 	ErrRequestConflict errstr = "request id was used for another request"
+	// ErrForbidden is returned when a product's API key names another
+	// product, or one that does not exist: a key manages only its own.
+	ErrForbidden errstr = "forbidden"
 )
 
 type (
@@ -151,7 +156,7 @@ func (c *controller) SetProductEnabled(ctx context.Context, rq *entity.SetProduc
 }
 
 func (c *controller) ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error) {
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +197,7 @@ func (c *controller) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (
 		seen[w] = true
 		limits[i] = m
 	}
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +215,7 @@ func (c *controller) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (
 }
 
 func (c *controller) DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error) {
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +238,7 @@ func (c *controller) AssignPlan(ctx context.Context, rq *entity.AssignPlanReques
 	if len(rq.UserID) > _maxSubjectLen {
 		return nil, ErrInvalidUser
 	}
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +271,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 	if requestID == "" {
 		requestID = rand.Text()
 	}
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +295,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 		EntryType: model.EntryTypeGrant,
 		RequestID: &requestID,
 		Amount:    rq.Credits,
-		ActorType: model.ActorTypeAdmin,
+		ActorType: grantActor(rq.CallerProductID),
 	}, c.ids.NextID)
 	if errors.Is(err, repository.ErrRequestConflict) {
 		return nil, ErrRequestConflict
@@ -306,7 +311,7 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 }
 
 func (c *controller) SetProductDefaults(ctx context.Context, rq *entity.SetProductDefaultsRequest) (*entity.SetProductDefaultsResponse, error) {
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, rq.CallerProductID, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +354,7 @@ func (c *controller) ListProducts(ctx context.Context, _ *entity.ListProductsReq
 }
 
 func (c *controller) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRequest) (*entity.ListOrgUsageResponse, error) {
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, 0, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +373,7 @@ func (c *controller) ListUserUsage(ctx context.Context, rq *entity.ListUserUsage
 	if rq.OrgID != "" && !validSubject(rq.OrgID) {
 		return nil, ErrInvalidOrg
 	}
-	s, err := c.findProduct(ctx, rq.ProductName)
+	s, err := c.findProduct(ctx, 0, rq.ProductName)
 	if err != nil {
 		return nil, err
 	}
@@ -416,8 +421,14 @@ func GrantExpiry(t time.Time) time.Time {
 	return time.Date(y, m+1, d+1, 0, 0, 0, 0, time.UTC)
 }
 
-func (c *controller) findProduct(ctx context.Context, name string) (model.Product, error) {
+// findProduct returns the product named name. A product's key (caller not
+// 0) gets ErrForbidden for any product but its own, unknown ones included,
+// so it learns nothing about other products.
+func (c *controller) findProduct(ctx context.Context, caller int64, name string) (model.Product, error) {
 	s, err := c.products.FindProductByName(ctx, name)
+	if caller != 0 && (errors.Is(err, repository.ErrNotFound) || (err == nil && s.ID != caller)) {
+		return model.Product{}, ErrForbidden
+	}
 	if errors.Is(err, repository.ErrNotFound) {
 		return model.Product{}, ErrProductNotFound
 	}
@@ -429,4 +440,13 @@ func (c *controller) findProduct(ctx context.Context, name string) (model.Produc
 
 func validSubject(id string) bool {
 	return id != "" && len(id) <= _maxSubjectLen
+}
+
+// grantActor is who a grant's ledger entry names: the calling product, or
+// the root admin when caller is 0.
+func grantActor(caller int64) model.ActorType {
+	if caller != 0 {
+		return model.ActorTypeProduct
+	}
+	return model.ActorTypeAdmin
 }

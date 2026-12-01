@@ -14,7 +14,8 @@ info:
     `topupsh_tracker_session` cookie. Root-only setup routes take the
     `topupsh_tracker_root` cookie set by `POST /api/v1/setup/login`; the
     same root session manages products' API keys and credit settings. Products call the API
-    with their own key in `Authorization: Bearer <key>`.
+    with their own key in `Authorization: Bearer <key>`, which also manages their
+    own plans, default plan, plan assignments and grants.
 
     Errors are JSON `{"error": "<message>"}`.
   license:
@@ -33,7 +34,7 @@ tags:
   - name: Products
     description: Root-only management of the API keys products call the API with.
   - name: Credits
-    description: Root-only credit settings (the per-product switch, org and user limits, and grants).
+    description: Credit settings (the per-product switch, plans, plan assignments and grants). The root session changes all of them; a product's API key manages its own plans, default plan, plan assignments and grants.
   - name: Static
     description: Static assets.
 security:
@@ -299,6 +300,7 @@ paths:
         default plan, so its orgs can spend only their grants.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Product"
       requestBody:
@@ -334,6 +336,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -345,6 +353,7 @@ paths:
       description: The product's plans, ordered by name, with their limits.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Product"
       responses:
@@ -366,6 +375,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -383,6 +398,7 @@ paths:
         keeps what was spent in the windows open now.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Product"
         - $ref: "#/components/parameters/Plan"
@@ -423,6 +439,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
     delete:
@@ -432,6 +454,7 @@ paths:
       description: A plan that is the product's default or that an org or user is on can't be deleted.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Product"
         - $ref: "#/components/parameters/Plan"
@@ -448,6 +471,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: The plan is in use.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
           content:
             application/json:
               schema:
@@ -546,6 +575,7 @@ paths:
         product's default.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Org"
       requestBody:
@@ -571,6 +601,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -586,6 +622,7 @@ paths:
         their plan, back to the org's.
       security:
         - root: []
+        - productKey: []
       parameters:
         - $ref: "#/components/parameters/Org"
         - name: user
@@ -618,6 +655,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -633,6 +676,7 @@ paths:
         day), when what is left of it is taken away.
       security:
         - root: []
+        - productKey: []
       requestBody:
         required: true
         content:
@@ -673,6 +717,12 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: The request ID was used before.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: A product's API key named another product, or one that does not exist.
           content:
             application/json:
               schema:
@@ -1140,7 +1190,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: The credentials may not read this.
+      description: The credentials may not reach this.
       content:
         application/json:
           schema:

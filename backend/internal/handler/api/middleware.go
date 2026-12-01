@@ -80,3 +80,22 @@ func AuthenticateReader(keys productkeyctrl.Controller, setup setupctrl.Controll
 		return c.Next()
 	}
 }
+
+// AuthenticateManager lets through who may manage a product's plans and
+// grants: a product with its API key in "Authorization: Bearer tpk_..." (as
+// AuthenticateProduct; the controller keeps it to its own product), or,
+// without an Authorization header, the root admin with the root session
+// cookie. A view token is not enough.
+func AuthenticateManager(keys productkeyctrl.Controller, setup setupctrl.Controller) fiber.Handler {
+	product, root := AuthenticateProduct(keys), AuthenticateRoot(setup)
+	return func(c fiber.Ctx) error {
+		rq := mapper.FromHTTPRequestToAuthenticateViewerRequestEntity(c)
+		switch {
+		case rq == nil:
+			return root(c)
+		case strings.HasPrefix(rq.Token, productkeyctrl.KeyPrefix):
+			return product(c)
+		}
+		return sendError(c, fiber.StatusUnauthorized, "unauthorized")
+	}
+}

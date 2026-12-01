@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Package topupsh is the client products (mesher, tmphost, ...) call
-// topup.sh's credit API with: Charge, Refund, Balance, Ledger and ViewToken.
+// topup.sh's credit API with: Charge, Refund, Balance, Ledger and ViewToken,
+// and manage their own plans and grants with Plans, SavePlan, DeletePlan,
+// SetDefaultPlan, AssignPlan and Grant.
 //
 // Every operation has a short timeout and retries network errors, 5xx and
 // 429 answers within it. A charge keeps one request id across its retries,
@@ -53,6 +55,10 @@ type Config struct {
 	BaseURL string
 	// APIKey is the product's key (tpk_...).
 	APIKey string
+	// Product is the product's name, e.g. mesher. Only the plan and grant
+	// calls need it; they return an error wrapping ErrInvalidConfig
+	// without it.
+	Product string
 	// Timeout bounds one operation, retries included; DefaultTimeout when 0.
 	Timeout time.Duration
 	// Attempts is how many times an operation is tried; DefaultAttempts
@@ -66,6 +72,7 @@ type Config struct {
 type Client struct {
 	base     *url.URL
 	apiKey   string
+	product  string
 	timeout  time.Duration
 	attempts int
 	http     *http.Client
@@ -91,7 +98,7 @@ func New(cfg Config) (*Client, error) {
 	if cfg.APIKey == "" {
 		return nil, fmt.Errorf("%w: missing API key", ErrInvalidConfig)
 	}
-	c := &Client{base: base, apiKey: cfg.APIKey, timeout: cfg.Timeout, attempts: cfg.Attempts, http: cfg.HTTPClient}
+	c := &Client{base: base, apiKey: cfg.APIKey, product: cfg.Product, timeout: cfg.Timeout, attempts: cfg.Attempts, http: cfg.HTTPClient}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
 	}
@@ -104,9 +111,10 @@ func New(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// do sends one operation, retrying it until it gets an answer topup.sh
-// meant, and decodes a 2xx answer, or one of the accepted statuses, into
-// out. It returns the answer's status.
+// do sends one operation to path, which is escaped, retrying it until it
+// gets an answer topup.sh meant, and decodes a 2xx answer, or one of the
+// accepted statuses, into out; a nil out reads no body. It returns the
+// answer's status.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any, accepted ...int) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -116,7 +124,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		payload, _ = json.Marshal(body)
 	}
 	u := *c.base
-	u.Path += path
+	u.RawPath = c.base.EscapedPath() + path
+	// RawPath is made of escaped segments, so it always unescapes.
+	u.Path, _ = url.PathUnescape(u.RawPath)
 	u.RawQuery = query.Encode()
 
 	var lastErr error
@@ -175,6 +185,9 @@ func (c *Client) send(ctx context.Context, method string, u *url.URL, payload []
 			e.Error = http.StatusText(res.StatusCode)
 		}
 		return res.StatusCode, &APIError{StatusCode: res.StatusCode, Message: e.Error}
+	}
+	if out == nil {
+		return res.StatusCode, nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return res.StatusCode, fmt.Errorf("topup.sh: decode %d answer: %w", res.StatusCode, err)
