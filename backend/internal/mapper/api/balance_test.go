@@ -83,14 +83,12 @@ func TestFromListLedgerEntriesResponseEntityToHTTPResponse(t *testing.T) {
 	}
 }
 
-func TestFromGetBalanceResponseEntityToHTTPResponse_Uncapped(t *testing.T) {
+func TestFromGetBalanceResponseEntityToHTTPResponse_Unlimited(t *testing.T) {
 	got := FromGetBalanceResponseEntityToHTTPResponse(&entity.GetBalanceResponse{Balance: entity.Balance{
-		Service: entity.Service{Name: "mesher"}, OrgID: "o1", UserID: "u1",
-		RenewsAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		Service: entity.Service{Name: "mesher"}, OrgID: "o1", UserID: "u1", Plan: "ultra",
 	}})
-	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":false,"balance":0,"available":0,
-		"monthly":{"limit":0,"used":0,"remaining":0},"orgUsage":{"limit":0,"userLimit":null,"used":0,"remaining":0},
-		"grants":[],"renewsAt":"2026-12-01T00:00:00Z"}`, string(got))
+	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":false,"balance":0,"available":null,
+		"plan":"ultra","windows":[],"grants":[]}`, string(got))
 }
 
 func TestFromHTTPRequestToCreateViewTokenRequestEntity(t *testing.T) {
@@ -122,21 +120,25 @@ func TestFromHTTPRequestToAuthenticateViewerRequestEntity(t *testing.T) {
 }
 
 func TestFromGetBalanceResponseEntityToHTTPResponse(t *testing.T) {
-	ten := int64(10)
+	eleven := int64(11)
+	start, end := time.Date(2026, 11, 1, 0, 0, 0, 0, time.FixedZone("x", 3600)), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	got := FromGetBalanceResponseEntityToHTTPResponse(&entity.GetBalanceResponse{Balance: entity.Balance{
-		Service: entity.Service{Name: "mesher", Enabled: true}, OrgID: "o1", UserID: "u1", Credits: 13, Available: 11,
-		Monthly: entity.MonthlyCredits{Limit: 10, Used: 3, Remaining: 7},
-		Org:     entity.OrgCredits{Limit: 100, UserLimit: &ten, Used: 95, Remaining: 5},
+		Service: entity.Service{Name: "mesher", Enabled: true}, OrgID: "o1", UserID: "u1", Credits: 6, Available: &eleven, Plan: "team",
+		Windows: []entity.WindowUsage{
+			{Limit: entity.PlanLimit{Scope: "org", Window: "fixed", Unit: "month", Count: 1, Credits: 100}, Used: 95, Remaining: 5, StartedAt: &start, ResetsAt: &end},
+			{Limit: entity.PlanLimit{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10}, Remaining: 10},
+		},
 		Grants: []entity.CreditBucket{{
 			ID: 62, Amount: 7, Remaining: 6,
 			CreatedAt: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC), ExpiresAt: time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC),
 		}},
-		RenewsAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 	}})
-	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":true,"balance":13,"available":11,
-		"monthly":{"limit":10,"used":3,"remaining":7},"orgUsage":{"limit":100,"userLimit":10,"used":95,"remaining":5},
-		"grants":[{"id":"00000000010","credits":7,"remaining":6,"createdAt":"2026-11-21T12:00:00Z","expiresAt":"2026-12-22T00:00:00Z"}],
-		"renewsAt":"2026-12-01T00:00:00Z"}`, string(got))
+	assert.JSONEq(t, `{"service":"mesher","org":"o1","user":"u1","limited":true,"balance":6,"available":11,"plan":"team",
+		"windows":[
+			{"scope":"org","window":"fixed","unit":"month","count":1,"credits":100,"used":95,"remaining":5,"startedAt":"2026-10-31T23:00:00Z","resetsAt":"2026-12-01T00:00:00Z"},
+			{"scope":"user","window":"session","unit":"hour","count":5,"credits":10,"used":0,"remaining":10,"startedAt":null,"resetsAt":null}
+		],
+		"grants":[{"id":"00000000010","credits":7,"remaining":6,"createdAt":"2026-11-21T12:00:00Z","expiresAt":"2026-12-22T00:00:00Z"}]}`, string(got))
 }
 
 func TestFromListLedgerEntriesResponseEntityToHTTPResponse_NextCursor(t *testing.T) {

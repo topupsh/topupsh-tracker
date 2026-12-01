@@ -72,14 +72,17 @@ func TestGetBalance(t *testing.T) {
 
 	t.Run("service key", func(t *testing.T) {
 		c, d := newController(t)
+		org := model.PlanLimit{LimitScope: model.LimitScopeOrg, WindowType: model.WindowTypeFixed, PeriodUnit: model.PeriodUnitMonth, PeriodCount: 1, Credits: 100}
+		session := model.PlanLimit{LimitScope: model.LimitScopeUser, WindowType: model.WindowTypeSession, PeriodUnit: model.PeriodUnitHour, PeriodCount: 5, Credits: 10}
+		team := model.Plan{Name: "team", Limits: []model.PlanLimit{org, session}}
 		d.balances.EXPECT().GetBalance(ctx, int64(7), "o1", "u1", _now).Return(repository.Balance{
-			Service:  _mesher,
-			OrgLimit: model.OrgLimit{MonthlyLimit: 100, UserLimit: ptr(10)},
-			OrgUsed:  95,
-			Buckets: []model.CreditBucket{
-				{ID: 10, BucketType: model.BucketTypeMonthly, Amount: 10, Remaining: 7, CreatedAt: _month, ExpiresAt: _renews},
-				grant,
+			Service: _mesher,
+			Plans:   repository.SubjectPlans{User: &team, Org: &team},
+			Windows: []repository.LimitWindow{
+				{Limit: org, Usage: model.WindowUsage{ID: 1, Used: 95, StartedAt: _month, ResetsAt: _renews}},
+				{Limit: session},
 			},
+			Buckets: []model.CreditBucket{grant},
 		}, nil)
 		rs, err := c.GetBalance(ctx, &entity.GetBalanceRequest{Reader: _asKey, OrgID: "o1", UserID: "u1"})
 		require.NoError(t, err)
@@ -87,43 +90,40 @@ func TestGetBalance(t *testing.T) {
 			Service:   entity.Service{ID: 7, Name: "mesher", Enabled: true},
 			OrgID:     "o1",
 			UserID:    "u1",
-			Credits:   13,
-			Available: 11, // 6 of grants and 5 of the monthly 7 the org has left
-			Monthly:   entity.MonthlyCredits{Limit: 10, Used: 3, Remaining: 7},
-			Org:       entity.OrgCredits{Limit: 100, UserLimit: ptr(10), Used: 95, Remaining: 5},
+			Credits:   6,
+			Available: ptr(11), // 6 of grants and the 5 the org window has left
+			Plan:      "team",
+			Windows: []entity.WindowUsage{
+				{Limit: entity.PlanLimit{Scope: "org", Window: "fixed", Unit: "month", Count: 1, Credits: 100}, Used: 95, Remaining: 5, StartedAt: &_month, ResetsAt: &_renews},
+				{Limit: entity.PlanLimit{Scope: "user", Window: "session", Unit: "hour", Count: 5, Credits: 10}, Remaining: 10},
+			},
 			Grants: []entity.CreditBucket{{
 				ID: 11, ServiceID: 7, OrgID: "o1", UserID: "u1", Kind: entity.BucketKindGrant,
 				Amount: 7, Remaining: 6, CreatedAt: _now, ExpiresAt: _renews,
 			}},
-			RenewsAt: _renews,
 		}, rs.Balance)
 	})
 
-	t.Run("no charge this month", func(t *testing.T) {
+	t.Run("no plan", func(t *testing.T) {
 		c, d := newController(t)
-		d.balances.EXPECT().GetBalance(ctx, int64(7), "o1", "u1", _now).Return(repository.Balance{
-			Service: _mesher, OrgLimit: model.OrgLimit{MonthlyLimit: 100}, OrgUsed: 120,
-		}, nil)
+		d.balances.EXPECT().GetBalance(ctx, int64(7), "o1", "u1", _now).Return(repository.Balance{Service: _mesher, Buckets: []model.CreditBucket{grant}}, nil)
 		rs, err := c.GetBalance(ctx, &entity.GetBalanceRequest{Reader: _asView})
 		require.NoError(t, err)
-		assert.Equal(t, entity.MonthlyCredits{Limit: 100, Used: 0, Remaining: 100}, rs.Balance.Monthly, "uncapped users get the org limit")
-		assert.Equal(t, entity.OrgCredits{Limit: 100, Used: 120, Remaining: 0}, rs.Balance.Org, "never below 0")
-		assert.Zero(t, rs.Balance.Available)
-		assert.Zero(t, rs.Balance.Credits)
-		assert.Equal(t, []entity.CreditBucket{}, rs.Balance.Grants)
+		assert.Empty(t, rs.Balance.Plan)
+		assert.Equal(t, ptr(6), rs.Balance.Available, "grants only")
+		assert.Equal(t, []entity.WindowUsage{}, rs.Balance.Windows)
 	})
 
-	t.Run("lowered limit", func(t *testing.T) {
+	t.Run("unlimited plan", func(t *testing.T) {
 		c, d := newController(t)
-		d.balances.EXPECT().GetBalance(ctx, int64(7), "o1", "u1", _now).Return(repository.Balance{
-			Service:  _mesher,
-			OrgLimit: model.OrgLimit{MonthlyLimit: 100, UserLimit: ptr(2)},
-			Buckets:  []model.CreditBucket{{BucketType: model.BucketTypeMonthly, Amount: 10, Remaining: 6}},
-		}, nil)
+		ultra := model.Plan{Name: "ultra"}
+		d.balances.EXPECT().GetBalance(ctx, int64(7), "o1", "u1", _now).Return(repository.Balance{Service: _mesher, Plans: repository.SubjectPlans{User: &ultra}}, nil)
 		rs, err := c.GetBalance(ctx, &entity.GetBalanceRequest{Reader: _asKey, OrgID: "o1", UserID: "u1"})
 		require.NoError(t, err)
-		assert.Equal(t, entity.MonthlyCredits{Limit: 4, Used: 4, Remaining: 0}, rs.Balance.Monthly, "the limit stays at what was used")
-		assert.Equal(t, int64(6), rs.Balance.Credits, "the bucket is resized by the next charge")
+		assert.Equal(t, "ultra", rs.Balance.Plan)
+		assert.Nil(t, rs.Balance.Available, "no limit")
+		assert.Zero(t, rs.Balance.Credits)
+		assert.Equal(t, []entity.CreditBucket{}, rs.Balance.Grants)
 	})
 
 	t.Run("root names the service", func(t *testing.T) {

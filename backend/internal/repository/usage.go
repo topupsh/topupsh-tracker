@@ -20,38 +20,40 @@ type (
 	// UsageRepository reads what a service's orgs and users spent, for the
 	// admin screens.
 	UsageRepository interface {
-		// ListOrgUsage returns every org of s with a limits row
-		// or monthly credits spent in at's UTC month, ordered by org.
+		// ListOrgUsage returns every org of s that is on a plan of its own
+		// or has a window open at at, its own or a user's, ordered by org.
 		ListOrgUsage(ctx context.Context, s model.Service, at time.Time) ([]OrgUsage, error)
-		// ListUserUsage returns up to limit users of s with
-		// unexpired buckets at at, ordered by org and user. A non-empty
-		// orgID keeps that org's users only.
+		// ListUserUsage returns up to limit users of s that are on a plan
+		// of their own, have a window open at at or unexpired grants,
+		// ordered by org and user. A non-empty orgID keeps that org's
+		// users only.
 		ListUserUsage(ctx context.Context, s model.Service, orgID string, at time.Time, limit int) ([]UserUsage, error)
 	}
 
-	// OrgUsage is an org's limits and its monthly credits spent this month.
+	// OrgUsage is an org's plan and its org windows.
 	OrgUsage struct {
-		// OrgLimit is the org's limits row, or the service's defaults
-		// when the admin set none.
-		OrgLimit model.OrgLimit
-		// Custom is whether the admin set the org's limits.
+		OrgID string
+		// Plan is the org's plan, or the service's default; nil for none.
+		Plan *model.Plan
+		// Custom is whether the admin put the org on its plan.
 		Custom bool
-		Used   int64
+		// Windows are the org limits of the plan with their windows.
+		Windows []LimitWindow
 	}
 
-	// UserUsage is a user's credits this month.
+	// UserUsage is a user's plan, user windows and grants.
 	UserUsage struct {
-		OrgMappingID int64
-		OrgID        string
-		UserID       string
-		// OrgLimit is the user's org's limits, the defaults when unset.
-		OrgLimit model.OrgLimit `gorm:"-"`
-		// MonthlyUsed is the credits spent from this month's allowance.
-		MonthlyUsed int64
+		OrgID  string
+		UserID string
+		// Plan is the user's plan: their own, their org's or the
+		// default; nil for none.
+		Plan *model.Plan
+		// Custom is whether the admin put the user on a plan of their own.
+		Custom bool
+		// Windows are the user limits of the plan with their windows.
+		Windows []LimitWindow
 		// Grants is what is left of the user's unexpired grants.
 		Grants int64
-		// Balance is the user's unexpired credits.
-		Balance int64
 	}
 
 	usageRepository struct {
@@ -65,102 +67,104 @@ func NewUsageRepository(db *gorm.DB) UsageRepository {
 }
 
 func (r *usageRepository) ListOrgUsage(ctx context.Context, s model.Service, at time.Time) ([]OrgUsage, error) {
-	db := r.db.WithContext(ctx)
-	limits, err := orgLimits(db, s.ID)
+	var orgs []OrgUsage
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var ids []int64
+		if err := tx.Raw(`SELECT org_mapping_id FROM plan_assignments WHERE service_id = ? AND user_mapping_id = 0
+			UNION SELECT org_mapping_id FROM window_usages WHERE service_id = ? AND started_at <= ? AND resets_at > ?`,
+			s.ID, s.ID, at, at).Scan(&ids).Error; err != nil {
+			return err
+		}
+		ms, err := externalIDs(tx, s.ID, ids)
+		if err != nil {
+			return err
+		}
+		orgs = make([]OrgUsage, 0, len(ids))
+		for _, id := range ids {
+			sp, custom, err := assignedPlans(tx, s, id, 0)
+			if err != nil {
+				return err
+			}
+			var limits []model.PlanLimit
+			if sp.Org != nil {
+				limits = SubjectPlans{Org: sp.Org}.Limits()
+			}
+			windows, err := limitWindows(tx, s.ID, id, 0, limits, at)
+			if err != nil {
+				return err
+			}
+			orgs = append(orgs, OrgUsage{OrgID: ms[id].OrgID, Plan: sp.Org, Custom: custom, Windows: windows})
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	var spent []struct {
-		OrgMappingID int64
-		Used         int64
-	}
-	if err := db.Model(&model.CreditBucket{}).
-		Where("service_id = ? AND bucket_type = ? AND created_at = ?", s.ID, model.BucketTypeMonthly, MonthStart(at)).
-		Group("org_mapping_id").Select("org_mapping_id, SUM(amount - remaining) AS used").Scan(&spent).Error; err != nil {
-		return nil, err
-	}
-	byOrg := make(map[int64]*OrgUsage, len(limits)+len(spent))
-	for _, l := range limits {
-		byOrg[l.OrgMappingID] = &OrgUsage{OrgLimit: l, Custom: true}
-	}
-	var unlimited []int64
-	for _, sp := range spent {
-		if _, ok := byOrg[sp.OrgMappingID]; !ok {
-			unlimited = append(unlimited, sp.OrgMappingID)
-		}
-	}
-	orgIDs, err := externalIDs(db, s.ID, unlimited)
-	if err != nil {
-		return nil, err
-	}
-	for _, sp := range spent {
-		u, ok := byOrg[sp.OrgMappingID]
-		if !ok {
-			u = &OrgUsage{OrgLimit: defaultOrgLimit(s, orgIDs[sp.OrgMappingID].OrgID)}
-			byOrg[sp.OrgMappingID] = u
-		}
-		u.Used = sp.Used
-	}
-	orgs := make([]OrgUsage, 0, len(byOrg))
-	for _, u := range byOrg {
-		orgs = append(orgs, *u)
-	}
-	sort.Slice(orgs, func(i, j int) bool { return orgs[i].OrgLimit.OrgID < orgs[j].OrgLimit.OrgID })
+	sort.Slice(orgs, func(i, j int) bool { return orgs[i].OrgID < orgs[j].OrgID })
 	return orgs, nil
 }
 
 func (r *usageRepository) ListUserUsage(ctx context.Context, s model.Service, orgID string, at time.Time, limit int) ([]UserUsage, error) {
-	db := r.db.WithContext(ctx)
-	q := db.Model(&model.CreditBucket{}).
-		Joins("JOIN external_id_mappings m ON m.mapping_id = credit_buckets.user_mapping_id AND m.service_id = credit_buckets.service_id AND m.user_id <> ''").
-		Where("credit_buckets.service_id = ? AND credit_buckets.expires_at > ?", s.ID, at)
-	if orgID != "" {
-		q = q.Where("credit_buckets.org_mapping_id = ?", OrgMappingID(s.ID, orgID))
-	}
 	var users []UserUsage
-	if err := q.Group("credit_buckets.org_mapping_id, m.org_id, m.user_id").Order("m.org_id, m.user_id").Limit(limit).
-		Select(`credit_buckets.org_mapping_id, m.org_id, m.user_id,
-			SUM(CASE WHEN credit_buckets.bucket_type = ? AND credit_buckets.created_at = ? THEN credit_buckets.amount - credit_buckets.remaining ELSE 0 END) AS monthly_used,
-			SUM(CASE WHEN credit_buckets.bucket_type = ? THEN credit_buckets.remaining ELSE 0 END) AS grants,
-			SUM(credit_buckets.remaining) AS balance`,
-			model.BucketTypeMonthly, MonthStart(at), model.BucketTypeGrant).
-		Scan(&users).Error; err != nil {
-		return nil, err
-	}
-	limits, err := orgLimits(db, s.ID)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		orgFilter, args := "", []any{s.ID, s.ID, at, at, s.ID, at}
+		if orgID != "" {
+			orgFilter = " AND org_mapping_id = ?"
+			org := OrgMappingID(s.ID, orgID)
+			args = []any{s.ID, org, s.ID, at, at, org, s.ID, at, org}
+		}
+		var subjects []struct {
+			OrgMappingID  int64
+			UserMappingID int64
+			OrgID         string
+			UserID        string
+		}
+		if err := tx.Raw(`SELECT u.org_mapping_id, u.user_mapping_id, m.org_id, m.user_id FROM (
+				SELECT org_mapping_id, user_mapping_id FROM plan_assignments WHERE service_id = ? AND user_mapping_id <> 0`+orgFilter+`
+				UNION SELECT org_mapping_id, user_mapping_id FROM window_usages WHERE service_id = ? AND user_mapping_id <> 0 AND started_at <= ? AND resets_at > ?`+orgFilter+`
+				UNION SELECT org_mapping_id, user_mapping_id FROM credit_buckets WHERE service_id = ? AND expires_at > ? AND remaining > 0`+orgFilter+`
+			) u JOIN external_id_mappings m ON m.service_id = ? AND m.mapping_id = u.user_mapping_id AND m.user_id <> ''
+			ORDER BY m.org_id, m.user_id LIMIT ?`, append(args, s.ID, limit)...).Scan(&subjects).Error; err != nil {
+			return err
+		}
+		users = make([]UserUsage, 0, len(subjects))
+		for _, sub := range subjects {
+			sp, custom, err := assignedPlans(tx, s, sub.OrgMappingID, sub.UserMappingID)
+			if err != nil {
+				return err
+			}
+			var limits []model.PlanLimit
+			if sp.User != nil {
+				limits = SubjectPlans{User: sp.User}.Limits()
+			}
+			windows, err := limitWindows(tx, s.ID, sub.OrgMappingID, sub.UserMappingID, limits, at)
+			if err != nil {
+				return err
+			}
+			u := UserUsage{OrgID: sub.OrgID, UserID: sub.UserID, Plan: sp.User, Custom: custom, Windows: windows}
+			if err := tx.Model(&model.CreditBucket{}).
+				Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?", s.ID, sub.OrgMappingID, sub.UserMappingID, at).
+				Select("COALESCE(SUM(remaining), 0)").Scan(&u.Grants).Error; err != nil {
+				return err
+			}
+			users = append(users, u)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
-	}
-	byOrg := make(map[int64]model.OrgLimit, len(limits))
-	for _, l := range limits {
-		byOrg[l.OrgMappingID] = l
-	}
-	for i, u := range users {
-		l, ok := byOrg[u.OrgMappingID]
-		if !ok {
-			l = defaultOrgLimit(s, u.OrgID)
-		}
-		users[i].OrgLimit = l
 	}
 	return users, nil
 }
 
-// orgLimits returns the limits rows of a service's orgs, with OrgID set.
-func orgLimits(db *gorm.DB, serviceID int64) ([]model.OrgLimit, error) {
-	var limits []model.OrgLimit
-	if err := db.Where("service_id = ?", serviceID).Find(&limits).Error; err != nil {
-		return nil, err
-	}
-	ids := make([]int64, len(limits))
-	for i, l := range limits {
-		ids[i] = l.OrgMappingID
-	}
-	orgIDs, err := externalIDs(db, serviceID, ids)
+// assignedPlans reads the plans of an org, or of a user of it when user is
+// not 0, and whether the admin put that org or user on its own plan.
+func assignedPlans(q *gorm.DB, s model.Service, org, user int64) (SubjectPlans, bool, error) {
+	sp, err := subjectPlans(q, s, org, user)
 	if err != nil {
-		return nil, err
+		return SubjectPlans{}, false, err
 	}
-	for i, l := range limits {
-		limits[i].OrgID = orgIDs[l.OrgMappingID].OrgID
-	}
-	return limits, nil
+	var n int64
+	err = q.Model(&model.PlanAssignment{}).Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ?", s.ID, org, user).Count(&n).Error
+	return sp, n > 0, err
 }

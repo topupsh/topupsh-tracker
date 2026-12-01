@@ -12,16 +12,14 @@ import (
 // FromServiceModelToServiceEntity maps a stored service to the domain service.
 func FromServiceModelToServiceEntity(m model.Service) entity.Service {
 	return entity.Service{
-		ID: m.ID, Name: m.Name, Enabled: m.Enabled, CreatedAt: m.CreatedAt,
-		DefaultOrgLimit: m.DefaultOrgLimit, DefaultUserLimit: m.DefaultUserLimit,
+		ID: m.ID, Name: m.Name, Enabled: m.Enabled, CreatedAt: m.CreatedAt, DefaultPlanID: m.DefaultPlanID,
 	}
 }
 
 // FromServiceEntityToServiceModel maps a domain service to its stored form.
 func FromServiceEntityToServiceModel(e entity.Service) model.Service {
 	return model.Service{
-		ID: e.ID, Name: e.Name, Enabled: e.Enabled, CreatedAt: e.CreatedAt,
-		DefaultOrgLimit: e.DefaultOrgLimit, DefaultUserLimit: e.DefaultUserLimit,
+		ID: e.ID, Name: e.Name, Enabled: e.Enabled, CreatedAt: e.CreatedAt, DefaultPlanID: e.DefaultPlanID,
 	}
 }
 
@@ -41,20 +39,68 @@ func FromServiceAPIKeyEntityToServiceAPIKeyModel(e entity.ServiceAPIKey) model.S
 	}
 }
 
-// FromOrgLimitModelToOrgLimitEntity maps stored org limits to the domain limits.
-func FromOrgLimitModelToOrgLimitEntity(m model.OrgLimit) entity.OrgLimit {
-	return entity.OrgLimit{
-		ID: m.ID, ServiceID: m.ServiceID, OrgID: m.OrgID,
-		MonthlyLimit: m.MonthlyLimit, UserLimit: m.UserLimit,
+// FromPlanModelToPlanEntity maps a stored plan, with its limits, to the
+// domain plan.
+func FromPlanModelToPlanEntity(m model.Plan) entity.Plan {
+	e := entity.Plan{
+		ID: m.ID, ServiceID: m.ServiceID, Name: m.Name, Limits: make([]entity.PlanLimit, len(m.Limits)),
+		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
+	}
+	for i, l := range m.Limits {
+		e.Limits[i] = FromPlanLimitModelToPlanLimitEntity(l)
+	}
+	return e
+}
+
+// FromPlanModelsToPlanEntities maps stored plans to domain plans.
+func FromPlanModelsToPlanEntities(ms []model.Plan) []entity.Plan {
+	es := make([]entity.Plan, len(ms))
+	for i, m := range ms {
+		es[i] = FromPlanModelToPlanEntity(m)
+	}
+	return es
+}
+
+// FromPlanEntityToPlanModel maps a domain plan, with its limits, to its
+// stored form.
+func FromPlanEntityToPlanModel(e entity.Plan) model.Plan {
+	m := model.Plan{
+		ID: e.ID, ServiceID: e.ServiceID, Name: e.Name, Limits: make([]model.PlanLimit, len(e.Limits)),
+		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
+	}
+	for i, l := range e.Limits {
+		m.Limits[i] = FromPlanLimitEntityToPlanLimitModel(l)
+	}
+	return m
+}
+
+// FromPlanLimitModelToPlanLimitEntity maps a stored limit to the domain
+// limit.
+func FromPlanLimitModelToPlanLimitEntity(m model.PlanLimit) entity.PlanLimit {
+	return entity.PlanLimit{
+		Scope: _limitScopes[m.LimitScope], Window: _windowTypes[m.WindowType], Unit: _periodUnits[m.PeriodUnit],
+		Count: m.PeriodCount, Credits: m.Credits,
 	}
 }
 
-// FromOrgLimitEntityToOrgLimitModel maps domain org limits to their stored form.
-func FromOrgLimitEntityToOrgLimitModel(e entity.OrgLimit) model.OrgLimit {
-	return model.OrgLimit{
-		ID: e.ID, ServiceID: e.ServiceID, OrgID: e.OrgID,
-		MonthlyLimit: e.MonthlyLimit, UserLimit: e.UserLimit,
+// FromPlanLimitEntityToPlanLimitModel maps a domain limit to its stored
+// form; an unknown scope, window or unit is stored as 0.
+func FromPlanLimitEntityToPlanLimitModel(e entity.PlanLimit) model.PlanLimit {
+	return model.PlanLimit{
+		LimitScope: keyOf(_limitScopes, e.Scope), WindowType: keyOf(_windowTypes, e.Window), PeriodUnit: keyOf(_periodUnits, e.Unit),
+		PeriodCount: e.Count, Credits: e.Credits,
 	}
+}
+
+// FromWindowUsageModelToWindowUsageEntity maps a stored window of limit l
+// to the domain window usage. A window that has not started has no times.
+func FromWindowUsageModelToWindowUsageEntity(l model.PlanLimit, m model.WindowUsage) entity.WindowUsage {
+	e := entity.WindowUsage{Limit: FromPlanLimitModelToPlanLimitEntity(l), Used: m.Used, Remaining: max(l.Credits-m.Used, 0)}
+	if !m.ResetsAt.IsZero() {
+		start, end := m.StartedAt.UTC(), m.ResetsAt.UTC()
+		e.StartedAt, e.ResetsAt = &start, &end
+	}
+	return e
 }
 
 // FromCreditBucketModelToCreditBucketEntity maps a stored bucket to the domain bucket.
@@ -81,7 +127,7 @@ func FromLedgerEntryModelToChargeEntity(m model.LedgerEntry) entity.Charge {
 	return entity.Charge{
 		ID: m.ID, ServiceID: m.ServiceID, RequestID: fromRequestID(m.RequestID), OrgID: m.OrgID,
 		UserID: m.UserID, Credits: -m.Amount, Operation: m.Operation,
-		Refusal: _refusals[m.RefusalReason], Balance: m.BalanceAfter, OrgRemaining: m.OrgRemaining,
+		Refusal: _refusals[m.RefusalReason], Balance: m.BalanceAfter, Available: m.AvailableAfter,
 		CreatedAt: m.CreatedAt,
 	}
 }
@@ -92,7 +138,7 @@ func FromLedgerEntryModelToRefundEntity(m model.LedgerEntry, chargeRequestID str
 	return entity.Refund{
 		ID: m.ID, ServiceID: m.ServiceID, RequestID: fromRequestID(m.RequestID), ChargeRequestID: chargeRequestID,
 		OrgID: m.OrgID, UserID: m.UserID, Credits: m.Amount, Operation: m.Operation,
-		Balance: m.BalanceAfter, OrgRemaining: m.OrgRemaining, CreatedAt: m.CreatedAt,
+		Balance: m.BalanceAfter, Available: m.AvailableAfter, CreatedAt: m.CreatedAt,
 	}
 }
 
@@ -144,8 +190,34 @@ var (
 	_refusals = map[model.RefusalReason]entity.Refusal{
 		model.RefusalReasonOrgLimit:  entity.RefusalOrgLimit,
 		model.RefusalReasonUserLimit: entity.RefusalUserLimit,
+		model.RefusalReasonNoPlan:    entity.RefusalNoPlan,
+	}
+	_limitScopes = map[model.LimitScope]entity.LimitScope{
+		model.LimitScopeOrg:  entity.LimitScopeOrg,
+		model.LimitScopeUser: entity.LimitScopeUser,
+	}
+	_windowTypes = map[model.WindowType]entity.WindowType{
+		model.WindowTypeFixed:   entity.WindowFixed,
+		model.WindowTypeSession: entity.WindowSession,
+	}
+	_periodUnits = map[model.PeriodUnit]entity.PeriodUnit{
+		model.PeriodUnitHour:  entity.PeriodHour,
+		model.PeriodUnitDay:   entity.PeriodDay,
+		model.PeriodUnitWeek:  entity.PeriodWeek,
+		model.PeriodUnitMonth: entity.PeriodMonth,
 	}
 )
+
+// keyOf is the stored value of a kind; 0 for an unknown one.
+func keyOf[K comparable, V comparable](m map[K]V, v V) K {
+	for k, kind := range m {
+		if kind == v {
+			return k
+		}
+	}
+	var zero K
+	return zero
+}
 
 // fromRequestID is a stored request ID; "" for none.
 func fromRequestID(id *string) string {

@@ -117,7 +117,11 @@ func New(p Params) {
 	r.Put("/services/:service/defaults", root, creditAdmin.UpdateServiceDefaults)
 	r.Get("/services/:service/orgs", root, creditAdmin.ListOrgUsage)
 	r.Get("/services/:service/users", root, creditAdmin.ListUserUsage)
-	r.Put("/orgs/:org/limits", root, creditAdmin.UpdateOrgLimits)
+	r.Get("/services/:service/plans", root, creditAdmin.ListPlans)
+	r.Put("/services/:service/plans/:plan", root, creditAdmin.UpdatePlan)
+	r.Delete("/services/:service/plans/:plan", root, creditAdmin.DeletePlan)
+	r.Put("/orgs/:org/plan", root, creditAdmin.UpdatePlanAssignment)
+	r.Put("/orgs/:org/users/:user/plan", root, creditAdmin.UpdatePlanAssignment)
 	r.Post("/grants", root, creditAdmin.CreateGrant)
 
 	svc := AuthenticateService(p.ServiceKeys)

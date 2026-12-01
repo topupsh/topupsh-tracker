@@ -37,11 +37,13 @@ func FromHTTPRequestToCreateChargeRequestEntity(c fiber.Ctx) *entity.CreateCharg
 func FromCreateChargeResponseEntityToHTTPResponse(rs *entity.CreateChargeResponse) []byte {
 	v := view.Charge{RequestID: rs.Charge.RequestID, Charged: rs.Charge.Refusal == "", Limited: rs.Limited}
 	if rs.Limited {
-		v.Balance, v.OrgRemaining = &rs.Charge.Balance, &rs.Charge.OrgRemaining
+		v.Balance, v.Available = &rs.Charge.Balance, rs.Charge.Available
+	}
+	if rs.RenewsAt != nil {
+		v.RenewsAt = rs.RenewsAt.UTC().Format(time.RFC3339)
 	}
 	if !v.Charged {
 		v.Reason = string(rs.Charge.Refusal)
-		v.RenewsAt = rs.RenewsAt.UTC().Format(time.RFC3339)
 	}
 	return marshal(v)
 }
@@ -61,7 +63,7 @@ func FromHTTPRequestToCreateRefundRequestEntity(c fiber.Ctx) *entity.CreateRefun
 func FromCreateRefundResponseEntityToHTTPResponse(rs *entity.CreateRefundResponse) []byte {
 	v := view.Refund{RequestID: rs.Refund.RequestID, ChargeRequestID: rs.Refund.ChargeRequestID, Limited: rs.Limited, Credits: rs.Refund.Credits}
 	if rs.Limited {
-		v.Balance = &rs.Refund.Balance
+		v.Balance, v.Available = &rs.Refund.Balance, rs.Refund.Available
 		v.RefundedAt = rs.Refund.CreatedAt.UTC().Format(time.RFC3339)
 	}
 	return marshal(v)

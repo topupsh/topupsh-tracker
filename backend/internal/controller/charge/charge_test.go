@@ -24,7 +24,6 @@ import (
 
 var (
 	_now    = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
-	_renews = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	errBoom = errors.New("boom")
 )
 
@@ -55,7 +54,8 @@ func TestCreateCharge(t *testing.T) {
 			CreatedAt: _now, ServiceID: 7, RequestID: &r1, OrgID: "o1", UserID: "u1", Amount: -2, Operation: "tool",
 		}, gomock.Any()).DoAndReturn(func(_ context.Context, e model.LedgerEntry, next func() int64) (repository.ChargeResult, error) {
 			assert.Equal(t, int64(42), next(), "the repository gets the ID generator")
-			e.EntryType, e.BalanceAfter, e.OrgRemaining = model.EntryTypeSpend, 8, 90
+			ninety := int64(90)
+			e.EntryType, e.BalanceAfter, e.AvailableAfter = model.EntryTypeSpend, 8, &ninety
 			return repository.ChargeResult{Limited: true, Entry: e}, nil
 		})
 		rs, err := c.CreateCharge(ctx, validCharge())
@@ -64,18 +64,19 @@ func TestCreateCharge(t *testing.T) {
 		assert.Equal(t, int64(2), rs.Charge.Credits)
 		assert.Equal(t, "r1", rs.Charge.RequestID)
 		assert.Equal(t, int64(8), rs.Charge.Balance)
-		assert.Equal(t, int64(90), rs.Charge.OrgRemaining)
-		assert.Equal(t, _renews, rs.RenewsAt)
+		assert.Equal(t, int64(90), *rs.Charge.Available)
+		assert.Nil(t, rs.RenewsAt)
 	})
-	t.Run("replayed refusal renews after the original month", func(t *testing.T) {
+	t.Run("refused until the window resets", func(t *testing.T) {
 		c, charges, _ := newController(t)
-		charges.EXPECT().Charge(ctx, gomock.Any(), gomock.Any()).Return(repository.ChargeResult{Limited: true, Entry: model.LedgerEntry{
-			EntryType: model.EntryTypeRefusal, RefusalReason: model.RefusalReasonUserLimit, CreatedAt: time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC),
+		resets := time.Date(2026, 11, 21, 17, 0, 0, 0, time.UTC)
+		charges.EXPECT().Charge(ctx, gomock.Any(), gomock.Any()).Return(repository.ChargeResult{Limited: true, RenewsAt: &resets, Entry: model.LedgerEntry{
+			EntryType: model.EntryTypeRefusal, RefusalReason: model.RefusalReasonUserLimit,
 		}}, nil)
 		rs, err := c.CreateCharge(ctx, validCharge())
 		require.NoError(t, err)
 		assert.Equal(t, entity.RefusalUserLimit, rs.Charge.Refusal)
-		assert.Equal(t, time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), rs.RenewsAt)
+		assert.Equal(t, &resets, rs.RenewsAt)
 	})
 	t.Run("switched off", func(t *testing.T) {
 		c, charges, _ := newController(t)

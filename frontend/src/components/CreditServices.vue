@@ -5,23 +5,23 @@
 -->
 
 <script setup>
-// The credit services: each one's switch, default limits and API keys. A
+// The credit services: each one's switch, default plan and API keys. A
 // new key is shown once; creating one for a new name creates the service.
 import { onMounted, reactive, ref } from 'vue'
 import DeleteModal from './DeleteModal.vue'
 import { createServiceKey, listServices, revokeServiceKey, setServiceDefaults, setServiceEnabled } from '../api'
 import { useClipboard } from '../composables/useClipboard'
 import { useToasts } from '../composables/useToasts'
-import { CARD, HEADING, INPUT, LABEL, PRIMARY, SECONDARY, formatDateTime, limitText, parseLimit } from '../utils/credits'
+import { CARD, HEADING, INPUT, LABEL, PRIMARY, SECONDARY, formatDateTime } from '../utils/credits'
 
 const emit = defineEmits(['error'])
 
 const { copy } = useClipboard()
-const { notifyError, notifySuccess } = useToasts()
+const { notifySuccess } = useToasts()
 
 const services = ref([])
 const loading = ref(true)
-// The default limit inputs, by service name.
+// The default plan picks, by service name; empty for none.
 const defaults = reactive({})
 // What is in flight: 'switch:<name>', 'defaults:<name>', 'key:<name>'.
 const busy = ref('')
@@ -35,7 +35,7 @@ async function load() {
   try {
     services.value = await listServices()
     for (const s of services.value) {
-      defaults[s.name] = { orgLimit: String(s.defaultOrgLimit), userLimit: limitText(s.defaultUserLimit) }
+      defaults[s.name] = s.defaultPlan || ''
     }
   } catch (err) {
     emit('error', err)
@@ -65,17 +65,10 @@ function toggle(s) {
 }
 
 function saveDefaults(s) {
-  const orgLimit = parseLimit(defaults[s.name].orgLimit)
-  const userLimit = parseLimit(defaults[s.name].userLimit)
-  if (orgLimit === null || orgLimit === undefined || userLimit === undefined) {
-    notifyError('Limits are whole numbers of 0 or more; the org limit is required')
-    return
-  }
   return run(`defaults:${s.name}`, async () => {
-    const saved = await setServiceDefaults(s.name, { orgLimit, userLimit })
-    s.defaultOrgLimit = saved.defaultOrgLimit
-    s.defaultUserLimit = saved.defaultUserLimit
-    notifySuccess(`Saved the default limits of ${s.name}`)
+    const saved = await setServiceDefaults(s.name, defaults[s.name])
+    s.defaultPlan = saved.defaultPlan
+    notifySuccess(saved.defaultPlan ? `${s.name}'s default plan is ${saved.defaultPlan}` : `${s.name} has no default plan`)
   })
 }
 
@@ -163,21 +156,20 @@ onMounted(load)
       <div class="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-zinc-800">
         <form class="p-4 flex flex-col gap-3" :data-test="`service-defaults-${s.name}`" @submit.prevent="saveDefaults(s)">
           <div>
-            <h3 :class="HEADING">Default limits</h3>
-            <p class="mt-1 text-[11px] text-gray-500 dark:text-zinc-400">For orgs without limits of their own. Leave the user limit blank for no cap.</p>
+            <h3 :class="HEADING">Default plan</h3>
+            <p class="mt-1 text-[11px] text-gray-500 dark:text-zinc-400">
+              For orgs on no plan of their own. Without one, they can spend only grants. Create plans under Plans.
+            </p>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label :for="`defaults-org-${s.name}`" :class="LABEL">Org limit / month</label>
-              <input :id="`defaults-org-${s.name}`" v-model="defaults[s.name].orgLimit" inputmode="numeric" :class="INPUT" :data-test="`defaults-org-${s.name}`" />
+          <div class="flex gap-2 items-end">
+            <div class="grow">
+              <label :for="`defaults-plan-${s.name}`" class="sr-only">Default plan of {{ s.name }}</label>
+              <select :id="`defaults-plan-${s.name}`" v-model="defaults[s.name]" :class="[INPUT, 'pr-8']" :data-test="`defaults-plan-${s.name}`">
+                <option value="">No default plan</option>
+                <option v-for="p in s.plans" :key="p.name" :value="p.name">{{ p.name }}</option>
+              </select>
             </div>
-            <div>
-              <label :for="`defaults-user-${s.name}`" :class="LABEL">User limit / month</label>
-              <input :id="`defaults-user-${s.name}`" v-model="defaults[s.name].userLimit" inputmode="numeric" placeholder="Uncapped" :class="INPUT" :data-test="`defaults-user-${s.name}`" />
-            </div>
-          </div>
-          <div>
-            <button type="submit" :class="SECONDARY" :disabled="busy === `defaults:${s.name}`" :data-test="`defaults-save-${s.name}`">Save defaults</button>
+            <button type="submit" :class="SECONDARY" :disabled="busy === `defaults:${s.name}`" :data-test="`defaults-save-${s.name}`">Save</button>
           </div>
         </form>
 

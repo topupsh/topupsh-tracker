@@ -35,6 +35,21 @@ func (m *MockController) EXPECT() *MockControllerMockRecorder {
 	return m.recorder
 }
 
+// AssignPlan mocks base method.
+func (m *MockController) AssignPlan(ctx context.Context, rq *entity.AssignPlanRequest) (*entity.AssignPlanResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AssignPlan", ctx, rq)
+	ret0, _ := ret[0].(*entity.AssignPlanResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AssignPlan indicates an expected call of AssignPlan.
+func (mr *MockControllerMockRecorder) AssignPlan(ctx, rq interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignPlan", reflect.TypeOf((*MockController)(nil).AssignPlan), ctx, rq)
+}
+
 // CreateGrant mocks base method.
 func (m *MockController) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequest) (*entity.CreateGrantResponse, error) {
 	m.ctrl.T.Helper()
@@ -50,6 +65,21 @@ func (mr *MockControllerMockRecorder) CreateGrant(ctx, rq interface{}) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateGrant", reflect.TypeOf((*MockController)(nil).CreateGrant), ctx, rq)
 }
 
+// DeletePlan mocks base method.
+func (m *MockController) DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeletePlan", ctx, rq)
+	ret0, _ := ret[0].(*entity.DeletePlanResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeletePlan indicates an expected call of DeletePlan.
+func (mr *MockControllerMockRecorder) DeletePlan(ctx, rq interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeletePlan", reflect.TypeOf((*MockController)(nil).DeletePlan), ctx, rq)
+}
+
 // ListOrgUsage mocks base method.
 func (m *MockController) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRequest) (*entity.ListOrgUsageResponse, error) {
 	m.ctrl.T.Helper()
@@ -63,6 +93,21 @@ func (m *MockController) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsa
 func (mr *MockControllerMockRecorder) ListOrgUsage(ctx, rq interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListOrgUsage", reflect.TypeOf((*MockController)(nil).ListOrgUsage), ctx, rq)
+}
+
+// ListPlans mocks base method.
+func (m *MockController) ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListPlans", ctx, rq)
+	ret0, _ := ret[0].(*entity.ListPlansResponse)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListPlans indicates an expected call of ListPlans.
+func (mr *MockControllerMockRecorder) ListPlans(ctx, rq interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPlans", reflect.TypeOf((*MockController)(nil).ListPlans), ctx, rq)
 }
 
 // ListServices mocks base method.
@@ -95,19 +140,19 @@ func (mr *MockControllerMockRecorder) ListUserUsage(ctx, rq interface{}) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUserUsage", reflect.TypeOf((*MockController)(nil).ListUserUsage), ctx, rq)
 }
 
-// SetOrgLimits mocks base method.
-func (m *MockController) SetOrgLimits(ctx context.Context, rq *entity.SetOrgLimitsRequest) (*entity.SetOrgLimitsResponse, error) {
+// SavePlan mocks base method.
+func (m *MockController) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (*entity.SavePlanResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SetOrgLimits", ctx, rq)
-	ret0, _ := ret[0].(*entity.SetOrgLimitsResponse)
+	ret := m.ctrl.Call(m, "SavePlan", ctx, rq)
+	ret0, _ := ret[0].(*entity.SavePlanResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// SetOrgLimits indicates an expected call of SetOrgLimits.
-func (mr *MockControllerMockRecorder) SetOrgLimits(ctx, rq interface{}) *gomock.Call {
+// SavePlan indicates an expected call of SavePlan.
+func (mr *MockControllerMockRecorder) SavePlan(ctx, rq interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetOrgLimits", reflect.TypeOf((*MockController)(nil).SetOrgLimits), ctx, rq)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SavePlan", reflect.TypeOf((*MockController)(nil).SavePlan), ctx, rq)
 }
 
 // SetServiceDefaults mocks base method.

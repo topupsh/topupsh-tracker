@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
-	"github.com/topupsh/topupsh-tracker/backend/internal/data/model"
 	mappermodel "github.com/topupsh/topupsh-tracker/backend/internal/mapper/model"
 	"github.com/topupsh/topupsh-tracker/backend/internal/repository"
 	"github.com/topupsh/topupsh-tracker/backend/internal/service/token"
@@ -130,35 +129,34 @@ func (c *controller) GetBalance(ctx context.Context, rq *entity.GetBalanceReques
 	}
 
 	rs := entity.Balance{
-		Service:  mappermodel.FromServiceModelToServiceEntity(b.Service),
-		OrgID:    sc.orgID,
-		UserID:   sc.userID,
-		Grants:   []entity.CreditBucket{},
-		RenewsAt: repository.MonthStart(now).AddDate(0, 1, 0),
-		Org: entity.OrgCredits{
-			Limit:     b.OrgLimit.MonthlyLimit,
-			UserLimit: b.OrgLimit.UserLimit,
-			Used:      b.OrgUsed,
-			Remaining: max(b.OrgLimit.MonthlyLimit-b.OrgUsed, 0),
-		},
+		Service: mappermodel.FromServiceModelToServiceEntity(b.Service),
+		OrgID:   sc.orgID,
+		UserID:  sc.userID,
+		Windows: make([]entity.WindowUsage, len(b.Windows)),
+		Grants:  make([]entity.CreditBucket, len(b.Buckets)),
 	}
-	// Until the user's first charge of the month creates the monthly
-	// bucket, nothing of the allowance is used. A charge resizes the
-	// bucket to the current limits, never below what was used.
-	allowance := repository.MonthlyAllowance(b.OrgLimit)
-	var grants int64
-	for _, bk := range b.Buckets {
+	for i, bk := range b.Buckets {
 		rs.Credits += bk.Remaining
-		if bk.BucketType == model.BucketTypeMonthly {
-			rs.Monthly.Used = bk.Amount - bk.Remaining
-			continue
-		}
-		grants += bk.Remaining
-		rs.Grants = append(rs.Grants, mappermodel.FromCreditBucketModelToCreditBucketEntity(bk))
+		rs.Grants[i] = mappermodel.FromCreditBucketModelToCreditBucketEntity(bk)
 	}
-	rs.Monthly.Limit = max(allowance, rs.Monthly.Used)
-	rs.Monthly.Remaining = rs.Monthly.Limit - rs.Monthly.Used
-	rs.Available = grants + min(rs.Monthly.Remaining, rs.Org.Remaining)
+	// The plan's room is what its tightest window has left: none without
+	// a plan, no limit for a plan without windows.
+	var room *int64
+	if b.Plans.User != nil {
+		rs.Plan = b.Plans.User.Name
+	} else {
+		room = new(int64)
+	}
+	for i, w := range b.Windows {
+		rs.Windows[i] = mappermodel.FromWindowUsageModelToWindowUsageEntity(w.Limit, w.Usage)
+		if left := rs.Windows[i].Remaining; room == nil || left < *room {
+			room = &left
+		}
+	}
+	if room != nil {
+		available := *room + rs.Credits
+		rs.Available = &available
+	}
 	return &entity.GetBalanceResponse{Balance: rs}, nil
 }
 

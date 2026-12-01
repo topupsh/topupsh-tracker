@@ -17,22 +17,6 @@ type (
 		Service Service
 	}
 
-	// SetOrgLimitsRequest sets a service's monthly limits for one org.
-	SetOrgLimitsRequest struct {
-		ServiceName string
-		OrgID       string
-		// MonthlyLimit is nil to use the service's default org limit.
-		MonthlyLimit *int64
-		// UserLimit is nil for uncapped users.
-		UserLimit *int64
-	}
-
-	// SetOrgLimitsResponse is the org's limits after the change.
-	SetOrgLimitsResponse struct {
-		Service  Service
-		OrgLimit OrgLimit
-	}
-
 	// CreateGrantRequest gives a user extra credits of a service.
 	CreateGrantRequest struct {
 		// RequestID makes the grant safe to retry; the controller makes one
@@ -51,18 +35,18 @@ type (
 		LedgerEntry LedgerEntry
 	}
 
-	// SetServiceDefaultsRequest sets a service's default limits, which
-	// apply to orgs the admin set no limits for.
+	// SetServiceDefaultsRequest puts the orgs of a service that are on
+	// no plan of their own on one of its plans.
 	SetServiceDefaultsRequest struct {
 		ServiceName string
-		OrgLimit    int64
-		// UserLimit is nil for uncapped users.
-		UserLimit *int64
+		// Plan is the default plan's name; empty for none.
+		Plan string
 	}
 
 	// SetServiceDefaultsResponse is the service after the change.
 	SetServiceDefaultsResponse struct {
 		Service Service
+		Plan    string
 	}
 
 	// ListServicesRequest asks for every service.
@@ -73,11 +57,65 @@ type (
 		Services []ServiceWithKeys
 	}
 
-	// ServiceWithKeys is a service and its API keys, newest first,
-	// revoked ones included.
+	// ServiceWithKeys is a service, its API keys, newest first, revoked
+	// ones included, and its plans, ordered by name.
 	ServiceWithKeys struct {
 		Service Service
 		APIKeys []ServiceAPIKey
+		Plans   []Plan
+	}
+
+	// ListPlansRequest asks for a service's plans.
+	ListPlansRequest struct {
+		ServiceName string
+	}
+
+	// ListPlansResponse is the service's plans, ordered by name.
+	ListPlansResponse struct {
+		Service Service
+		Plans   []Plan
+	}
+
+	// SavePlanRequest creates a service's plan, or replaces its limits.
+	SavePlanRequest struct {
+		ServiceName string
+		Name        string
+		Limits      []PlanLimit
+	}
+
+	// SavePlanResponse is the saved plan.
+	SavePlanResponse struct {
+		Service Service
+		Plan    Plan
+	}
+
+	// DeletePlanRequest deletes a service's plan that nobody is on.
+	DeletePlanRequest struct {
+		ServiceName string
+		Name        string
+	}
+
+	// DeletePlanResponse is empty.
+	DeletePlanResponse struct{}
+
+	// AssignPlanRequest puts an org, or one user of it, on a service's
+	// plan.
+	AssignPlanRequest struct {
+		ServiceName string
+		OrgID       string
+		// UserID is empty to assign the whole org.
+		UserID string
+		// Plan is the plan's name; empty takes the org or user off its
+		// own plan.
+		Plan string
+	}
+
+	// AssignPlanResponse is the assignment made.
+	AssignPlanResponse struct {
+		Service Service
+		OrgID   string
+		UserID  string
+		Plan    string
 	}
 
 	// ListOrgUsageRequest asks for a service's orgs.
@@ -85,21 +123,22 @@ type (
 		ServiceName string
 	}
 
-	// ListOrgUsageResponse is the service's orgs with limits of their own
-	// or credits spent this month, ordered by org.
+	// ListOrgUsageResponse is the service's orgs that are on a plan of
+	// their own or have a window open, ordered by org.
 	ListOrgUsageResponse struct {
 		Service Service
 		Orgs    []OrgUsage
 	}
 
-	// OrgUsage is an org's limits and its monthly credits spent this UTC
-	// month.
+	// OrgUsage is an org's plan and its org windows open now.
 	OrgUsage struct {
-		OrgLimit OrgLimit
-		// Custom is whether the admin set the org's limits; false means
-		// the service's defaults apply.
-		Custom bool
-		Used   int64
+		OrgID string
+		// Plan is the org's plan; empty for none.
+		Plan string
+		// Custom is whether the admin put the org on its plan; false
+		// means the service's default applies.
+		Custom  bool
+		Windows []WindowUsage
 	}
 
 	// ListUserUsageRequest asks for a service's users, of one org when
@@ -109,25 +148,25 @@ type (
 		OrgID       string
 	}
 
-	// ListUserUsageResponse is the users with unexpired credits, ordered
-	// by org and user. Truncated is set when there were more than shown.
+	// ListUserUsageResponse is the users on a plan of their own, with a
+	// window open or with unexpired grants, ordered by org and user.
+	// Truncated is set when there were more than shown.
 	ListUserUsageResponse struct {
 		Service   Service
 		Users     []UserUsage
 		Truncated bool
 	}
 
-	// UserUsage is a user's credits this UTC month.
+	// UserUsage is a user's plan, user windows open now and grants.
 	UserUsage struct {
 		OrgID  string
 		UserID string
-		// MonthlyAllowance is the user's monthly credits under the
-		// current limits; MonthlyUsed is what was spent of them.
-		MonthlyAllowance int64
-		MonthlyUsed      int64
+		// Plan is the user's plan; empty for none.
+		Plan string
+		// Custom is whether the admin put the user on a plan of their own.
+		Custom  bool
+		Windows []WindowUsage
 		// Grants is what is left of the user's unexpired grants.
 		Grants int64
-		// Balance is the user's unexpired credits.
-		Balance int64
 	}
 )

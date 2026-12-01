@@ -35,53 +35,56 @@ func bucket(id int64, org, user, kind string, amount, remaining int64, createdAt
 
 func TestBalanceRepository_GetBalance(t *testing.T) {
 	ctx := context.Background()
-	month := MonthStart(_readAt)
-	next := month.AddDate(0, 1, 0)
 
-	t.Run("defaults", func(t *testing.T) {
+	t.Run("no plan", func(t *testing.T) {
 		_, repo := newBalanceDB(t)
 		b, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
 		require.NoError(t, err)
 		assert.Equal(t, "mesher", b.Service.Name)
-		assert.Equal(t, model.OrgLimit{ServiceID: 1, OrgMappingID: OrgMappingID(1, "o1"), OrgID: "o1", MonthlyLimit: 0}, b.OrgLimit)
-		assert.Zero(t, b.OrgUsed)
+		assert.Equal(t, SubjectPlans{}, b.Plans)
+		assert.Empty(t, b.Windows)
 		assert.Empty(t, b.Buckets)
 	})
 
-	t.Run("service defaults", func(t *testing.T) {
+	t.Run("plans, windows and buckets", func(t *testing.T) {
 		db, repo := newBalanceDB(t)
-		five := int64(5)
-		_, err := NewServiceRepository(db).SetServiceDefaults(ctx, "mesher", 100, &five)
-		require.NoError(t, err)
-		b, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
-		require.NoError(t, err)
-		assert.Equal(t, model.OrgLimit{ServiceID: 1, OrgMappingID: OrgMappingID(1, "o1"), OrgID: "o1", MonthlyLimit: 100, UserLimit: &five}, b.OrgLimit)
-	})
-
-	t.Run("buckets and usage", func(t *testing.T) {
-		db, repo := newBalanceDB(t)
-		five := int64(5)
-		_, err := NewCreditRepository(db).UpsertOrgLimit(ctx, model.OrgLimit{ID: 9, ServiceID: 1, OrgID: "o1", MonthlyLimit: 100, UserLimit: &five}, _mappingIDs)
-		require.NoError(t, err)
-		buckets := []model.CreditBucket{
-			bucket(10, "o1", "u1", "monthly", 5, 2, month, next),
-			bucket(11, "o1", "u1", "grant", 7, 7, _readAt.Add(-time.Hour), _readAt.AddDate(0, 1, 0)),
-			bucket(12, "o1", "u1", "grant", 3, 3, _readAt.AddDate(0, -1, -1), _readAt.Add(-time.Second)),                                         // expired
-			bucket(13, "o1", "u2", "monthly", 5, 1, month, next),                                                                                 // another user of the org
-			bucket(14, "o1", "u1", "monthly", 5, 0, month.AddDate(0, -1, 0), month),                                                              // last month
-			bucket(15, "o2", "u1", "monthly", 5, 0, month, next),                                                                                 // another org
-			{ID: 16, CreatedAt: month, ServiceID: 2, OrgID: "o1", UserID: "u1", BucketType: model.BucketTypeMonthly, Amount: 9, ExpiresAt: next}, // another service
+		enableService(t, db)
+		setPlan(t, db, "team", orgMonth(100), userSession5h(20))
+		charges := NewChargeRepository(db)
+		next := ids()
+		for _, c := range []model.LedgerEntry{newCharge("r1", "u1", 3, _readAt.Add(-time.Hour)), newCharge("r2", "u2", 4, _readAt.Add(-time.Hour))} {
+			_, err := charges.Charge(ctx, c, next)
+			require.NoError(t, err)
 		}
-		storeBuckets(t, db, buckets...)
+		storeBuckets(t, db,
+			bucket(11, "o1", "u1", "grant", 7, 7, _readAt.Add(-time.Hour), _readAt.AddDate(0, 1, 0)),
+			bucket(10, "o1", "u1", "grant", 2, 2, _readAt.AddDate(0, 0, -2), _readAt.AddDate(0, 0, 1)),
+			bucket(12, "o1", "u1", "grant", 3, 3, _readAt.AddDate(0, -1, -1), _readAt.Add(-time.Second)),                                                                               // expired
+			bucket(13, "o1", "u2", "grant", 5, 1, _readAt, _readAt.AddDate(0, 1, 0)),                                                                                                   // another user of the org
+			bucket(15, "o2", "u1", "grant", 5, 5, _readAt, _readAt.AddDate(0, 1, 0)),                                                                                                   // another org
+			model.CreditBucket{ID: 16, CreatedAt: _readAt, ServiceID: 2, OrgID: "o1", UserID: "u1", BucketType: model.BucketTypeGrant, Amount: 9, ExpiresAt: _readAt.AddDate(0, 1, 0)}, // another service
+		)
 
 		b, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
 		require.NoError(t, err)
-		assert.Equal(t, int64(100), b.OrgLimit.MonthlyLimit)
-		require.NotNil(t, b.OrgLimit.UserLimit)
-		assert.Equal(t, int64(7), b.OrgUsed, "u1's 3 and u2's 4 this month")
+		require.NotNil(t, b.Plans.User)
+		assert.Equal(t, "team", b.Plans.User.Name)
+		assert.Same(t, b.Plans.User, b.Plans.Org, "the user is on the org's plan")
+		require.Len(t, b.Windows, 2)
+		assert.Equal(t, orgMonth(100).LimitScope, b.Windows[0].Limit.LimitScope, "org limits first")
+		assert.Equal(t, int64(7), b.Windows[0].Usage.Used, "u1's 3 and u2's 4")
+		assert.Equal(t, _novStart, b.Windows[0].Usage.StartedAt.UTC())
+		assert.Equal(t, int64(3), b.Windows[1].Usage.Used)
+		assert.Equal(t, _readAt.Add(4*time.Hour), b.Windows[1].Usage.ResetsAt.UTC())
 		require.Len(t, b.Buckets, 2)
-		assert.Equal(t, int64(10), b.Buckets[0].ID, "oldest first")
-		assert.Equal(t, int64(11), b.Buckets[1].ID)
+		assert.Equal(t, [2]int64{10, 11}, [2]int64{b.Buckets[0].ID, b.Buckets[1].ID}, "oldest first")
+		assert.Equal(t, [2]string{"o1", "u1"}, [2]string{b.Buckets[0].OrgID, b.Buckets[0].UserID})
+
+		b, err = repo.GetBalance(ctx, 1, "o1", "u3", _readAt)
+		require.NoError(t, err)
+		require.Len(t, b.Windows, 2)
+		assert.Zero(t, b.Windows[1].Usage.ID, "u3 has not started a session")
+		assert.True(t, b.Windows[1].Usage.ResetsAt.IsZero())
 	})
 
 	t.Run("unknown service", func(t *testing.T) {
@@ -91,14 +94,17 @@ func TestBalanceRepository_GetBalance(t *testing.T) {
 	})
 
 	t.Run("db errors", func(t *testing.T) {
-		for _, step := range []struct {
-			kind string
-			nth  int
-		}{{"query", 1}, {"query", 2}, {"query", 3}, {"row", 1}} {
-			db, repo := newBalanceDB(t)
-			failNth(t, db, step.kind, step.nth)
-			_, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
-			assert.ErrorIs(t, err, errDB, "%s %d", step.kind, step.nth)
+		for _, kind := range []string{"query", "row"} {
+			for nth := 1; ; nth++ {
+				db, repo := newBalanceDB(t)
+				setPlan(t, db, "team", orgMonth(100), userSession5h(20))
+				failNth(t, db, kind, nth)
+				_, err := repo.GetBalance(ctx, 1, "o1", "u1", _readAt)
+				if err == nil {
+					break
+				}
+				assert.ErrorIs(t, err, errDB, "%s %d", kind, nth)
+			}
 		}
 	})
 }

@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
@@ -31,6 +32,17 @@ const _maxRequestIDLen = 32
 // MaxUsageUsers is the most users ListUserUsage returns.
 const MaxUsageUsers = 500
 
+// Plan limits.
+const (
+	// MaxPlanLimits is the most limits a plan has.
+	MaxPlanLimits = 16
+	// MaxPeriodCount is the most units a limit's window lasts.
+	MaxPeriodCount = 1000
+)
+
+// _planName is what a plan's name may be: it goes in URL paths.
+var _planName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
 var (
 	// ErrServiceNotFound is returned for an unknown service.
 	ErrServiceNotFound = errors.New("service not found")
@@ -40,8 +52,21 @@ var (
 	// ErrInvalidUser is returned for a user ID that is empty or longer
 	// than 64 characters.
 	ErrInvalidUser = errors.New("invalid user")
-	// ErrInvalidLimit is returned for a negative limit.
-	ErrInvalidLimit = errors.New("limits must not be negative")
+	// ErrInvalidLimit is returned for a plan limit with an unknown scope,
+	// window or unit, a count outside 1..MaxPeriodCount or negative
+	// credits, or for more than MaxPlanLimits limits.
+	ErrInvalidLimit = errors.New("invalid limit")
+	// ErrDuplicateLimit is returned for two limits of a plan with the same
+	// scope and window.
+	ErrDuplicateLimit = errors.New("two limits have the same scope and window")
+	// ErrInvalidPlan is returned for a plan name that is empty, longer
+	// than 64 characters or not made of letters, digits, '.', '_' and '-'.
+	ErrInvalidPlan = errors.New("invalid plan name")
+	// ErrPlanNotFound is returned for an unknown plan.
+	ErrPlanNotFound = errors.New("plan not found")
+	// ErrPlanInUse is returned when deleting a plan an org or user is on,
+	// or the service's default.
+	ErrPlanInUse = errors.New("plan is in use")
 	// ErrInvalidCredits is returned for a grant of less than 1 credit.
 	ErrInvalidCredits = errors.New("credits must be positive")
 	// ErrInvalidRequestID is returned for a grant request ID longer than
@@ -58,23 +83,30 @@ type (
 		// SetServiceEnabled switches credit limiting on or off for a
 		// service. While it is off nothing is charged or recorded.
 		SetServiceEnabled(ctx context.Context, rq *entity.SetServiceEnabledRequest) (*entity.SetServiceEnabledResponse, error)
-		// SetOrgLimits sets a service's monthly org limit and user limit
-		// for one org.
-		SetOrgLimits(ctx context.Context, rq *entity.SetOrgLimitsRequest) (*entity.SetOrgLimitsResponse, error)
+		// ListPlans returns a service's plans.
+		ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error)
+		// SavePlan creates a service's plan, or replaces its limits.
+		SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (*entity.SavePlanResponse, error)
+		// DeletePlan deletes a service's plan that no org or user is on
+		// and that is not its default.
+		DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error)
+		// AssignPlan puts an org, or one user of it, on a service's plan,
+		// or takes it off its own plan.
+		AssignPlan(ctx context.Context, rq *entity.AssignPlanRequest) (*entity.AssignPlanResponse, error)
 		// CreateGrant gives a user a bucket of extra credits that expires
 		// one month later, at the next 00:00 UTC, and records it in the
 		// ledger.
 		CreateGrant(ctx context.Context, rq *entity.CreateGrantRequest) (*entity.CreateGrantResponse, error)
-		// SetServiceDefaults sets a service's default limits, which apply
-		// to the orgs the admin set no limits for.
+		// SetServiceDefaults sets a service's default plan, which applies
+		// to the orgs the admin put on no plan.
 		SetServiceDefaults(ctx context.Context, rq *entity.SetServiceDefaultsRequest) (*entity.SetServiceDefaultsResponse, error)
-		// ListServices returns every service with its API keys.
+		// ListServices returns every service with its API keys and plans.
 		ListServices(ctx context.Context, rq *entity.ListServicesRequest) (*entity.ListServicesResponse, error)
-		// ListOrgUsage returns a service's orgs with their limits and
-		// what they spent this UTC month.
+		// ListOrgUsage returns a service's orgs with their plans and org
+		// windows open now.
 		ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRequest) (*entity.ListOrgUsageResponse, error)
 		// ListUserUsage returns up to MaxUsageUsers users of a service
-		// with unexpired credits, with what they spent this UTC month.
+		// with their plans, user windows open now and grants.
 		ListUserUsage(ctx context.Context, rq *entity.ListUserUsageRequest) (*entity.ListUserUsageResponse, error)
 	}
 
@@ -82,6 +114,7 @@ type (
 	Params struct {
 		Services repository.ServiceRepository
 		Credits  repository.CreditRepository
+		Plans    repository.PlanRepository
 		Usage    repository.UsageRepository
 		IDGen    idgen.Service
 		Now      func() time.Time
@@ -90,6 +123,7 @@ type (
 	controller struct {
 		services repository.ServiceRepository
 		credits  repository.CreditRepository
+		plans    repository.PlanRepository
 		usage    repository.UsageRepository
 		ids      idgen.Service
 		now      func() time.Time
@@ -98,7 +132,7 @@ type (
 
 // New returns the credit admin controller.
 func New(p Params) Controller {
-	c := &controller{services: p.Services, credits: p.Credits, usage: p.Usage, ids: p.IDGen, now: p.Now}
+	c := &controller{services: p.Services, credits: p.Credits, plans: p.Plans, usage: p.Usage, ids: p.IDGen, now: p.Now}
 	if c.now == nil {
 		c.now = time.Now
 	}
@@ -116,37 +150,102 @@ func (c *controller) SetServiceEnabled(ctx context.Context, rq *entity.SetServic
 	return &entity.SetServiceEnabledResponse{Service: mappermodel.FromServiceModelToServiceEntity(s)}, nil
 }
 
-func (c *controller) SetOrgLimits(ctx context.Context, rq *entity.SetOrgLimitsRequest) (*entity.SetOrgLimitsResponse, error) {
-	if !validSubject(rq.OrgID) {
-		return nil, ErrInvalidOrg
+func (c *controller) ListPlans(ctx context.Context, rq *entity.ListPlansRequest) (*entity.ListPlansResponse, error) {
+	s, err := c.findService(ctx, rq.ServiceName)
+	if err != nil {
+		return nil, err
 	}
-	if (rq.MonthlyLimit != nil && *rq.MonthlyLimit < 0) || (rq.UserLimit != nil && *rq.UserLimit < 0) {
+	plans, err := c.plans.ListPlans(ctx, s.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list plans: %w", err)
+	}
+	return &entity.ListPlansResponse{
+		Service: mappermodel.FromServiceModelToServiceEntity(s),
+		Plans:   mappermodel.FromPlanModelsToPlanEntities(plans),
+	}, nil
+}
+
+func (c *controller) SavePlan(ctx context.Context, rq *entity.SavePlanRequest) (*entity.SavePlanResponse, error) {
+	if !_planName.MatchString(rq.Name) {
+		return nil, ErrInvalidPlan
+	}
+	if len(rq.Limits) > MaxPlanLimits {
 		return nil, ErrInvalidLimit
+	}
+	type window struct {
+		scope model.LimitScope
+		typ   model.WindowType
+		unit  model.PeriodUnit
+		count int32
+	}
+	seen := make(map[window]bool, len(rq.Limits))
+	limits := make([]model.PlanLimit, len(rq.Limits))
+	for i, l := range rq.Limits {
+		m := mappermodel.FromPlanLimitEntityToPlanLimitModel(l)
+		if m.LimitScope == 0 || m.WindowType == 0 || m.PeriodUnit == 0 || m.PeriodCount < 1 || m.PeriodCount > MaxPeriodCount || m.Credits < 0 {
+			return nil, ErrInvalidLimit
+		}
+		w := window{m.LimitScope, m.WindowType, m.PeriodUnit, m.PeriodCount}
+		if seen[w] {
+			return nil, ErrDuplicateLimit
+		}
+		seen[w] = true
+		limits[i] = m
 	}
 	s, err := c.findService(ctx, rq.ServiceName)
 	if err != nil {
 		return nil, err
 	}
-	monthly := s.DefaultOrgLimit
-	if rq.MonthlyLimit != nil {
-		monthly = *rq.MonthlyLimit
-	}
 	now := c.now().UTC()
-	l, err := c.credits.UpsertOrgLimit(ctx, model.OrgLimit{
-		ID:           c.ids.NextID(),
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		ServiceID:    s.ID,
-		OrgID:        rq.OrgID,
-		MonthlyLimit: monthly,
-		UserLimit:    rq.UserLimit,
+	p, err := c.plans.SavePlan(ctx, model.Plan{
+		ID: c.ids.NextID(), CreatedAt: now, UpdatedAt: now, ServiceID: s.ID, Name: rq.Name, Limits: limits,
 	}, c.ids.NextID)
 	if err != nil {
-		return nil, fmt.Errorf("upsert org limit: %w", err)
+		return nil, fmt.Errorf("save plan: %w", err)
 	}
-	return &entity.SetOrgLimitsResponse{
-		Service:  mappermodel.FromServiceModelToServiceEntity(s),
-		OrgLimit: mappermodel.FromOrgLimitModelToOrgLimitEntity(l),
+	return &entity.SavePlanResponse{
+		Service: mappermodel.FromServiceModelToServiceEntity(s),
+		Plan:    mappermodel.FromPlanModelToPlanEntity(p),
+	}, nil
+}
+
+func (c *controller) DeletePlan(ctx context.Context, rq *entity.DeletePlanRequest) (*entity.DeletePlanResponse, error) {
+	s, err := c.findService(ctx, rq.ServiceName)
+	if err != nil {
+		return nil, err
+	}
+	err = c.plans.DeletePlan(ctx, s.ID, rq.Name)
+	switch {
+	case errors.Is(err, repository.ErrNotFound):
+		return nil, ErrPlanNotFound
+	case errors.Is(err, repository.ErrPlanInUse):
+		return nil, ErrPlanInUse
+	case err != nil:
+		return nil, fmt.Errorf("delete plan: %w", err)
+	}
+	return &entity.DeletePlanResponse{}, nil
+}
+
+func (c *controller) AssignPlan(ctx context.Context, rq *entity.AssignPlanRequest) (*entity.AssignPlanResponse, error) {
+	if !validSubject(rq.OrgID) {
+		return nil, ErrInvalidOrg
+	}
+	if len(rq.UserID) > _maxSubjectLen {
+		return nil, ErrInvalidUser
+	}
+	s, err := c.findService(ctx, rq.ServiceName)
+	if err != nil {
+		return nil, err
+	}
+	err = c.plans.AssignPlan(ctx, s.ID, rq.OrgID, rq.UserID, rq.Plan, c.now().UTC(), c.ids.NextID)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil, ErrPlanNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("assign plan: %w", err)
+	}
+	return &entity.AssignPlanResponse{
+		Service: mappermodel.FromServiceModelToServiceEntity(s), OrgID: rq.OrgID, UserID: rq.UserID, Plan: rq.Plan,
 	}, nil
 }
 
@@ -207,17 +306,18 @@ func (c *controller) CreateGrant(ctx context.Context, rq *entity.CreateGrantRequ
 }
 
 func (c *controller) SetServiceDefaults(ctx context.Context, rq *entity.SetServiceDefaultsRequest) (*entity.SetServiceDefaultsResponse, error) {
-	if rq.OrgLimit < 0 || (rq.UserLimit != nil && *rq.UserLimit < 0) {
-		return nil, ErrInvalidLimit
+	s, err := c.findService(ctx, rq.ServiceName)
+	if err != nil {
+		return nil, err
 	}
-	s, err := c.services.SetServiceDefaults(ctx, rq.ServiceName, rq.OrgLimit, rq.UserLimit)
+	s, err = c.plans.SetDefaultPlan(ctx, s.ID, rq.Plan)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrServiceNotFound
+		return nil, ErrPlanNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("set service defaults: %w", err)
+		return nil, fmt.Errorf("set default plan: %w", err)
 	}
-	return &entity.SetServiceDefaultsResponse{Service: mappermodel.FromServiceModelToServiceEntity(s)}, nil
+	return &entity.SetServiceDefaultsResponse{Service: mappermodel.FromServiceModelToServiceEntity(s), Plan: rq.Plan}, nil
 }
 
 func (c *controller) ListServices(ctx context.Context, _ *entity.ListServicesRequest) (*entity.ListServicesResponse, error) {
@@ -235,9 +335,14 @@ func (c *controller) ListServices(ctx context.Context, _ *entity.ListServicesReq
 	}
 	rs := &entity.ListServicesResponse{Services: make([]entity.ServiceWithKeys, 0, len(services))}
 	for _, s := range services {
+		plans, err := c.plans.ListPlans(ctx, s.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list plans: %w", err)
+		}
 		rs.Services = append(rs.Services, entity.ServiceWithKeys{
 			Service: mappermodel.FromServiceModelToServiceEntity(s),
 			APIKeys: byService[s.ID],
+			Plans:   mappermodel.FromPlanModelsToPlanEntities(plans),
 		})
 	}
 	return rs, nil
@@ -254,11 +359,7 @@ func (c *controller) ListOrgUsage(ctx context.Context, rq *entity.ListOrgUsageRe
 	}
 	rs := &entity.ListOrgUsageResponse{Service: mappermodel.FromServiceModelToServiceEntity(s), Orgs: make([]entity.OrgUsage, 0, len(orgs))}
 	for _, o := range orgs {
-		rs.Orgs = append(rs.Orgs, entity.OrgUsage{
-			OrgLimit: mappermodel.FromOrgLimitModelToOrgLimitEntity(o.OrgLimit),
-			Custom:   o.Custom,
-			Used:     o.Used,
-		})
+		rs.Orgs = append(rs.Orgs, entity.OrgUsage{OrgID: o.OrgID, Plan: planName(o.Plan), Custom: o.Custom, Windows: windowUsages(o.Windows)})
 	}
 	return rs, nil
 }
@@ -281,15 +382,27 @@ func (c *controller) ListUserUsage(ctx context.Context, rq *entity.ListUserUsage
 	rs.Users = make([]entity.UserUsage, 0, len(users))
 	for _, u := range users {
 		rs.Users = append(rs.Users, entity.UserUsage{
-			OrgID:            u.OrgID,
-			UserID:           u.UserID,
-			MonthlyAllowance: repository.MonthlyAllowance(u.OrgLimit),
-			MonthlyUsed:      u.MonthlyUsed,
-			Grants:           u.Grants,
-			Balance:          u.Balance,
+			OrgID: u.OrgID, UserID: u.UserID, Plan: planName(u.Plan), Custom: u.Custom, Windows: windowUsages(u.Windows), Grants: u.Grants,
 		})
 	}
 	return rs, nil
+}
+
+// planName is p's name; "" for no plan.
+func planName(p *model.Plan) string {
+	if p == nil {
+		return ""
+	}
+	return p.Name
+}
+
+// windowUsages maps limits with their windows to window usages.
+func windowUsages(ws []repository.LimitWindow) []entity.WindowUsage {
+	us := make([]entity.WindowUsage, len(ws))
+	for i, w := range ws {
+		us[i] = mappermodel.FromWindowUsageModelToWindowUsageEntity(w.Limit, w.Usage)
+	}
+	return us
 }
 
 // GrantExpiry is when a grant made at t expires: one month later, at the

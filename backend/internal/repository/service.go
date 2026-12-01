@@ -28,10 +28,6 @@ type (
 		// SetServiceEnabled switches credit limiting on or off for the
 		// service named name. It returns ErrNotFound for an unknown service.
 		SetServiceEnabled(ctx context.Context, name string, enabled bool) (model.Service, error)
-		// SetServiceDefaults sets the limits of the orgs of the service
-		// named name that have none of their own; a nil userLimit means
-		// uncapped. It returns ErrNotFound for an unknown service.
-		SetServiceDefaults(ctx context.Context, name string, orgLimit int64, userLimit *int64) (model.Service, error)
 		// ListServices returns every service, ordered by name.
 		ListServices(ctx context.Context) ([]model.Service, error)
 		// ListServiceAPIKeys returns every service's keys, newest first.
@@ -76,16 +72,6 @@ func (r *serviceRepository) FindOrCreateService(ctx context.Context, s model.Ser
 
 func (r *serviceRepository) SetServiceEnabled(ctx context.Context, name string, enabled bool) (model.Service, error) {
 	res := r.db.WithContext(ctx).Model(&model.Service{}).Where("name = ?", name).Update("enabled", enabled)
-	if res.Error != nil {
-		return model.Service{}, res.Error
-	}
-	return r.FindServiceByName(ctx, name)
-}
-
-func (r *serviceRepository) SetServiceDefaults(ctx context.Context, name string, orgLimit int64, userLimit *int64) (model.Service, error) {
-	// A map writes 0 and NULL, which GORM skips in a struct.
-	res := r.db.WithContext(ctx).Model(&model.Service{}).Where("name = ?", name).
-		Updates(map[string]any{"default_org_limit": orgLimit, "default_user_limit": userLimit})
 	if res.Error != nil {
 		return model.Service{}, res.Error
 	}

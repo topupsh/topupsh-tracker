@@ -60,14 +60,15 @@ var (
 type (
 	// Controller spends and refunds credits.
 	Controller interface {
-		// CreateCharge spends a user's credits, oldest bucket first, if
-		// the org limit and then the user's credits allow it. A refused
+		// CreateCharge spends a user's credits if their plan's limits and
+		// grants allow it: from the plan while every window has room, then
+		// from grants, oldest first. A refused
 		// charge spends nothing. A retry with the same request ID returns
 		// the original outcome. While the service's switch is off it
 		// succeeds without spending or recording anything.
 		CreateCharge(ctx context.Context, rq *entity.CreateChargeRequest) (*entity.CreateChargeResponse, error)
-		// CreateRefund gives a charge back to the buckets it came from,
-		// once; a retry with the same request ID, or another refund of the
+		// CreateRefund gives a charge back to the windows and buckets it
+		// came from, once; a retry with the same request ID, or another refund of the
 		// charge, returns the same refund.
 		CreateRefund(ctx context.Context, rq *entity.CreateRefundRequest) (*entity.CreateRefundResponse, error)
 	}
@@ -126,11 +127,10 @@ func (c *controller) CreateCharge(ctx context.Context, rq *entity.CreateChargeRe
 			UserID: rq.UserID, Credits: rq.Credits, Operation: rq.Operation,
 		}}, nil
 	}
-	ch := mappermodel.FromLedgerEntryModelToChargeEntity(rs.Entry)
 	return &entity.CreateChargeResponse{
 		Limited:  true,
-		Charge:   ch,
-		RenewsAt: repository.MonthStart(ch.CreatedAt).AddDate(0, 1, 0),
+		Charge:   mappermodel.FromLedgerEntryModelToChargeEntity(rs.Entry),
+		RenewsAt: rs.RenewsAt,
 	}, nil
 }
 

@@ -12,32 +12,19 @@ type (
 		User    string `json:"user"`
 		// Limited is false while the service's credit limiting is off.
 		Limited bool `json:"limited"`
-		// Balance is the user's unexpired credits, as the ledger counts
-		// them.
+		// Balance is the user's unexpired grant credits, as the ledger
+		// counts them.
 		Balance int64 `json:"balance"`
-		// Available is what a charge can spend now.
-		Available int64          `json:"available"`
-		Monthly   MonthlyCredits `json:"monthly"`
-		OrgUsage  OrgUsage       `json:"orgUsage"`
-		Grants    []BalanceGrant `json:"grants"`
-		// RenewsAt is when the monthly limits renew.
-		RenewsAt string `json:"renewsAt"`
-	}
-
-	// MonthlyCredits is a user's monthly allowance this month.
-	MonthlyCredits struct {
-		Limit     int64 `json:"limit"`
-		Used      int64 `json:"used"`
-		Remaining int64 `json:"remaining"`
-	}
-
-	// OrgUsage is an org's monthly limits and usage this month.
-	OrgUsage struct {
-		Limit int64 `json:"limit"`
-		// UserLimit is null while users are uncapped.
-		UserLimit *int64 `json:"userLimit"`
-		Used      int64  `json:"used"`
-		Remaining int64  `json:"remaining"`
+		// Available is what a charge can spend now: the room every window
+		// of the plan has left, plus the grants. Null while the plan has
+		// no limit.
+		Available *int64 `json:"available"`
+		// Plan is null when the user is on no plan.
+		Plan *string `json:"plan"`
+		// Windows are the plan's limits that apply to the user, org
+		// limits first.
+		Windows []WindowUsage  `json:"windows"`
+		Grants  []BalanceGrant `json:"grants"`
 	}
 
 	// BalanceGrant is an unexpired grant of a balance.

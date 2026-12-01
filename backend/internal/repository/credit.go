@@ -17,12 +17,8 @@ import (
 )
 
 type (
-	// CreditRepository persists org limits, credit buckets and the ledger.
+	// CreditRepository persists grants and their ledger entries.
 	CreditRepository interface {
-		// UpsertOrgLimit sets the limits of l's service and org, creating
-		// the row with l.ID when there is none. nextID gives the ID of the
-		// org's mapping when it is new.
-		UpsertOrgLimit(ctx context.Context, l model.OrgLimit, nextID func() int64) (model.OrgLimit, error)
 		// CreateGrant stores the grant bucket b and the ledger entry e for
 		// it in one transaction. e.BalanceAfter is set to the user's
 		// unexpired credits at b.CreatedAt, b included. nextID gives the
@@ -39,30 +35,6 @@ type (
 // NewCreditRepository returns a GORM-backed credit repository.
 func NewCreditRepository(db *gorm.DB) CreditRepository {
 	return &creditRepository{db: db}
-}
-
-func (r *creditRepository) UpsertOrgLimit(ctx context.Context, l model.OrgLimit, nextID func() int64) (model.OrgLimit, error) {
-	var saved model.OrgLimit
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var err error
-		if l.OrgMappingID, err = mapOrg(tx, nextID, l.ServiceID, l.OrgID); err != nil {
-			return err
-		}
-		// Select writes monthly_limit even when it is 0, which GORM would
-		// otherwise skip for a column with a default.
-		if err := tx.Select("*").Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "service_id"}, {Name: "org_mapping_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"monthly_limit", "user_limit", "updated_at"}),
-		}).Create(&l).Error; err != nil {
-			return err
-		}
-		return tx.Where("service_id = ? AND org_mapping_id = ?", l.ServiceID, l.OrgMappingID).First(&saved).Error
-	})
-	if err != nil {
-		return model.OrgLimit{}, err
-	}
-	saved.OrgID = l.OrgID
-	return saved, nil
 }
 
 func (r *creditRepository) CreateGrant(ctx context.Context, b model.CreditBucket, e model.LedgerEntry, nextID func() int64) (model.CreditBucket, model.LedgerEntry, error) {

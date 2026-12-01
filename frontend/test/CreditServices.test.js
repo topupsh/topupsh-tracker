@@ -21,8 +21,8 @@ const AT = '2026-11-21T12:00:00Z'
 const mesher = (extra = {}) => ({
   name: 'mesher',
   enabled: false,
-  defaultOrgLimit: 200,
-  defaultUserLimit: 50,
+  defaultPlan: 'pro',
+  plans: [{ name: 'free', limits: [] }, { name: 'pro', limits: [] }],
   createdAt: AT,
   apiKeys: [
     { id: 'k2', service: 'mesher', prefix: 'tpk_new', createdAt: AT },
@@ -30,7 +30,7 @@ const mesher = (extra = {}) => ({
   ],
   ...extra,
 })
-const tmphost = () => ({ name: 'tmphost', enabled: true, defaultOrgLimit: 0, defaultUserLimit: null, createdAt: AT, apiKeys: [] })
+const tmphost = () => ({ name: 'tmphost', enabled: true, defaultPlan: null, plans: [], createdAt: AT, apiKeys: [] })
 
 async function mountServices(services = [mesher(), tmphost()]) {
   listServices.mockResolvedValue(services)
@@ -60,9 +60,9 @@ describe('CreditServices', () => {
     expect(m.text()).toContain('Limiting off')
     expect(wrapper.find('[data-test="service-switch-mesher"]').attributes('aria-checked')).toBe('false')
     expect(wrapper.find('[data-test="service-switch-tmphost"]').attributes('aria-checked')).toBe('true')
-    expect(wrapper.find('[data-test="defaults-org-mesher"]').element.value).toBe('200')
-    expect(wrapper.find('[data-test="defaults-user-mesher"]').element.value).toBe('50')
-    expect(wrapper.find('[data-test="defaults-user-tmphost"]').element.value).toBe('')
+    expect(wrapper.find('[data-test="defaults-plan-mesher"]').element.value).toBe('pro')
+    expect(wrapper.findAll('[data-test="defaults-plan-mesher"] option').map((o) => o.text())).toEqual(['No default plan', 'free', 'pro'])
+    expect(wrapper.find('[data-test="defaults-plan-tmphost"]').element.value).toBe('')
     expect(wrapper.find('[data-test="key-k2"]').text()).toContain('tpk_new…')
     expect(wrapper.find('[data-test="key-revoke-k2"]').exists()).toBe(true)
     expect(wrapper.find('[data-test="key-k1"]').text()).toContain('revoked')
@@ -105,23 +105,27 @@ describe('CreditServices', () => {
     expect(wrapper.find('[data-test="service-switch-mesher"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('saves default limits and checks them first', async () => {
+  it('saves the default plan', async () => {
     const wrapper = await mountServices()
-    await wrapper.find('[data-test="defaults-org-mesher"]').setValue('300')
-    await wrapper.find('[data-test="defaults-user-mesher"]').setValue('')
-    setServiceDefaults.mockResolvedValueOnce({ name: 'mesher', defaultOrgLimit: 300, defaultUserLimit: null })
+    await wrapper.find('[data-test="defaults-plan-mesher"]').setValue('free')
+    setServiceDefaults.mockResolvedValueOnce({ service: 'mesher', defaultPlan: 'free' })
     await wrapper.find('[data-test="service-defaults-mesher"]').trigger('submit')
     await flushPromises()
-    expect(setServiceDefaults).toHaveBeenCalledWith('mesher', { orgLimit: 300, userLimit: null })
-    expect(toasts()).toContainEqual(['success', 'Saved the default limits of mesher'])
+    expect(setServiceDefaults).toHaveBeenCalledWith('mesher', 'free')
+    expect(toasts()).toContainEqual(['success', "mesher's default plan is free"])
 
-    for (const [org, user] of [['', '1'], ['x', ''], ['1', '-2']]) {
-      await wrapper.find('[data-test="defaults-org-mesher"]').setValue(org)
-      await wrapper.find('[data-test="defaults-user-mesher"]').setValue(user)
-      await wrapper.find('[data-test="service-defaults-mesher"]').trigger('submit')
-    }
-    expect(setServiceDefaults).toHaveBeenCalledTimes(1)
-    expect(toasts().filter(([type]) => type === 'error')).toHaveLength(3)
+    await wrapper.find('[data-test="defaults-plan-mesher"]').setValue('')
+    setServiceDefaults.mockResolvedValueOnce({ service: 'mesher', defaultPlan: null })
+    await wrapper.find('[data-test="service-defaults-mesher"]').trigger('submit')
+    await flushPromises()
+    expect(setServiceDefaults).toHaveBeenLastCalledWith('mesher', '')
+    expect(toasts()).toContainEqual(['success', 'mesher has no default plan'])
+
+    const err = new Error('plan not found')
+    setServiceDefaults.mockRejectedValueOnce(err)
+    await wrapper.find('[data-test="service-defaults-mesher"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('error')).toEqual([[err]])
   })
 
   it('creates a service with its first key and shows the key once', async () => {

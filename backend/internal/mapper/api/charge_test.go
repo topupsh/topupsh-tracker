@@ -44,16 +44,25 @@ func TestFromHTTPRequestToCreateChargeRequestEntity(t *testing.T) {
 }
 
 func TestFromCreateChargeResponseEntityToHTTPResponse(t *testing.T) {
-	renews := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	renews := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("x", 3600))
+	ninety, zero := int64(90), int64(0)
 	charged := FromCreateChargeResponseEntityToHTTPResponse(&entity.CreateChargeResponse{
-		Limited: true, RenewsAt: renews, Charge: entity.Charge{RequestID: "r1", Balance: 8, OrgRemaining: 90},
+		Limited: true, Charge: entity.Charge{RequestID: "r1", Balance: 8, Available: &ninety},
 	})
-	assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8,"orgRemaining":90}`, string(charged))
+	assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8,"available":90}`, string(charged))
+
+	unlimited := FromCreateChargeResponseEntityToHTTPResponse(&entity.CreateChargeResponse{Limited: true, Charge: entity.Charge{RequestID: "r1", Balance: 8}})
+	assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":true,"balance":8}`, string(unlimited), "no limit leaves available out")
 
 	refused := FromCreateChargeResponseEntityToHTTPResponse(&entity.CreateChargeResponse{
-		Limited: true, RenewsAt: renews, Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalOrgLimit, Balance: 0, OrgRemaining: 0},
+		Limited: true, RenewsAt: &renews, Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalUserLimit, Balance: 0, Available: &zero},
 	})
-	assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"org_limit","renewsAt":"2026-12-01T00:00:00Z","balance":0,"orgRemaining":0}`, string(refused))
+	assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-11-30T23:00:00Z","balance":0,"available":0}`, string(refused))
+
+	noPlan := FromCreateChargeResponseEntityToHTTPResponse(&entity.CreateChargeResponse{
+		Limited: true, Charge: entity.Charge{RequestID: "r1", Refusal: entity.RefusalNoPlan, Available: &zero},
+	})
+	assert.JSONEq(t, `{"requestId":"r1","charged":false,"limited":true,"reason":"no_plan","balance":0,"available":0}`, string(noPlan), "no window renews")
 
 	off := FromCreateChargeResponseEntityToHTTPResponse(&entity.CreateChargeResponse{Charge: entity.Charge{RequestID: "r1"}})
 	assert.JSONEq(t, `{"requestId":"r1","charged":true,"limited":false}`, string(off))
@@ -74,10 +83,11 @@ func TestFromHTTPRequestToCreateRefundRequestEntity(t *testing.T) {
 
 func TestFromCreateRefundResponseEntityToHTTPResponse(t *testing.T) {
 	at := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	twelve := int64(12)
 	got := FromCreateRefundResponseEntityToHTTPResponse(&entity.CreateRefundResponse{
-		Limited: true, Refund: entity.Refund{RequestID: "f1", ChargeRequestID: "r1", Credits: 2, Balance: 9, CreatedAt: at},
+		Limited: true, Refund: entity.Refund{RequestID: "f1", ChargeRequestID: "r1", Credits: 2, Balance: 9, Available: &twelve, CreatedAt: at},
 	})
-	assert.JSONEq(t, `{"requestId":"f1","chargeRequestId":"r1","limited":true,"credits":2,"refundedAt":"2026-11-21T12:00:00Z","balance":9}`, string(got))
+	assert.JSONEq(t, `{"requestId":"f1","chargeRequestId":"r1","limited":true,"credits":2,"refundedAt":"2026-11-21T12:00:00Z","balance":9,"available":12}`, string(got))
 
 	off := FromCreateRefundResponseEntityToHTTPResponse(&entity.CreateRefundResponse{Refund: entity.Refund{RequestID: "f1", ChargeRequestID: "r1"}})
 	assert.JSONEq(t, `{"requestId":"f1","chargeRequestId":"r1","limited":false,"credits":0}`, string(off))

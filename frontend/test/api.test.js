@@ -228,10 +228,32 @@ describe('credit admin api', () => {
     fetch.mockResolvedValue(json({ name: 'mesher' }))
     await api.setServiceEnabled('mesher', true)
     expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/enabled', withBody('PUT', { enabled: true }))
-    await api.setServiceDefaults('mesher', { orgLimit: 10, userLimit: null })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/defaults', withBody('PUT', { orgLimit: 10, userLimit: null }))
-    await api.setOrgLimits('mesher', 'o/1', { orgLimit: 5, userLimit: 2 })
-    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o%2F1/limits', withBody('PUT', { service: 'mesher', orgLimit: 5, userLimit: 2 }))
+    await api.setServiceDefaults('mesher', 'pro')
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/defaults', withBody('PUT', { plan: 'pro' }))
+    await api.setServiceDefaults('mesher', '')
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/defaults', withBody('PUT', { plan: null }))
+  })
+
+  it('manages plans and who is on them', async () => {
+    const api = await loadApi('')
+    fetch.mockResolvedValueOnce(json({ service: 'mesher', plans: [{ name: 'pro' }] }))
+    expect(await api.listPlans('mesher')).toEqual([{ name: 'pro' }])
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans', GET)
+
+    const limits = [{ scope: 'user', window: 'session', unit: 'hour', count: 5, credits: 10 }]
+    fetch.mockResolvedValueOnce(json({ name: 'pro x', limits }))
+    expect(await api.savePlan('mesher', 'pro x', limits)).toEqual({ name: 'pro x', limits })
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans/pro%20x', withBody('PUT', { limits }))
+
+    fetch.mockResolvedValueOnce(json(null, 204))
+    expect(await api.deletePlan('mesher', 'pro')).toBeUndefined()
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/services/mesher/plans/pro', expect.objectContaining({ method: 'DELETE' }))
+
+    fetch.mockResolvedValue(json({}))
+    await api.assignPlan('mesher', { org: 'o/1', plan: 'pro' })
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o%2F1/plan', withBody('PUT', { service: 'mesher', plan: 'pro' }))
+    await api.assignPlan('mesher', { org: 'o1', user: 'u/1', plan: '' })
+    expect(fetch).toHaveBeenLastCalledWith('/api/v1/orgs/o1/users/u%2F1/plan', withBody('PUT', { service: 'mesher', plan: null }))
   })
 
   it('lists org and user usage', async () => {

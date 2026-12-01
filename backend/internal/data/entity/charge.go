@@ -23,8 +23,9 @@ type (
 		// succeeded without spending or recording anything.
 		Limited bool
 		Charge  Charge
-		// RenewsAt is when the monthly limits renew.
-		RenewsAt time.Time
+		// RenewsAt is when the window that refused the charge resets; nil
+		// for a spend and for a no-plan refusal.
+		RenewsAt *time.Time
 	}
 
 	// CreateRefundRequest asks to refund the charge of ChargeRequestID;

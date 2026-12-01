@@ -19,7 +19,7 @@ import (
 func Example() {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusPaymentRequired)
-		_, _ = w.Write([]byte(`{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-12-01T00:00:00Z"}`))
+		_, _ = w.Write([]byte(`{"requestId":"r1","charged":false,"limited":true,"reason":"user_limit","renewsAt":"2026-11-30T15:00:00Z"}`))
 	}))
 	defer srv.Close()
 	c, err := topupsh.New(topupsh.Config{BaseURL: srv.URL, APIKey: "tpk_example"})
@@ -36,10 +36,10 @@ func Example() {
 	case err != nil:
 		panic(err)
 	case !ch.Charged:
-		fmt.Println("refused:", ch.Reason, "until", ch.RenewsAt.Format("2006-01-02"))
+		fmt.Println("refused:", ch.Reason, "until", ch.RenewsAt.Format("2006-01-02 15:04 MST"))
 		return
 	}
 	// Run the tool call; when it fails, give the credits back with
 	// c.Refund(ctx, ch.RequestID).
-	// Output: refused: user_limit until 2026-12-01
+	// Output: refused: user_limit until 2026-11-30 15:00 UTC
 }

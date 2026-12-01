@@ -21,14 +21,15 @@ type (
 		// Limited is false while the service's credit limiting is off.
 		Limited bool `json:"limited"`
 		// Reason is why the charge was refused: "org_limit" or
-		// "user_limit".
+		// "user_limit" (a window of the plan is full), or "no_plan".
 		Reason string `json:"reason,omitempty"`
-		// RenewsAt is when a refused charge's limits renew.
+		// RenewsAt is when the window that refused the charge resets.
 		RenewsAt string `json:"renewsAt,omitempty"`
-		// Balance is the user's unexpired credits after the charge.
+		// Balance is the user's unexpired grant credits after the charge.
 		Balance *int64 `json:"balance,omitempty"`
-		// OrgRemaining is what is left of the org limit this month.
-		OrgRemaining *int64 `json:"orgRemaining,omitempty"`
+		// Available is what the user can still spend; left out while the
+		// plan has no limit.
+		Available *int64 `json:"available,omitempty"`
 	}
 
 	// CreateRefundRequest is the body of POST /api/v1/refunds.
@@ -48,5 +49,8 @@ type (
 		Credits    int64  `json:"credits"`
 		RefundedAt string `json:"refundedAt,omitempty"`
 		Balance    *int64 `json:"balance,omitempty"`
+		// Available is what the user can spend after the refund; left
+		// out while the plan has no limit.
+		Available *int64 `json:"available,omitempty"`
 	}
 )

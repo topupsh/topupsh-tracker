@@ -53,29 +53,6 @@ func grantEntry(id int64, credits int64, at time.Time) model.LedgerEntry {
 	}
 }
 
-func TestCreditRepository_UpsertOrgLimit(t *testing.T) {
-	ctx := context.Background()
-	_, repo := newCreditDB(t)
-	five := int64(5)
-
-	l, err := repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 10, ServiceID: 1, OrgID: "o1", MonthlyLimit: 1000, UserLimit: &five}, _mappingIDs)
-	require.NoError(t, err)
-	assert.Equal(t, int64(10), l.ID)
-	assert.Equal(t, int64(1000), l.MonthlyLimit)
-	require.NotNil(t, l.UserLimit)
-	assert.Equal(t, int64(5), *l.UserLimit)
-
-	l, err = repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 11, ServiceID: 1, OrgID: "o1", MonthlyLimit: 0}, _mappingIDs)
-	require.NoError(t, err)
-	assert.Equal(t, int64(10), l.ID, "the existing row is updated")
-	assert.Equal(t, int64(0), l.MonthlyLimit, "an admin-set 0 replaces the old limit")
-	assert.Nil(t, l.UserLimit, "users become uncapped")
-
-	other, err := repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 12, ServiceID: 1, OrgID: "o2", MonthlyLimit: 7}, _mappingIDs)
-	require.NoError(t, err)
-	assert.Equal(t, int64(12), other.ID, "another org has its own row")
-}
-
 func TestCreditRepository_CreateGrant(t *testing.T) {
 	ctx := context.Background()
 	db, repo := newCreditDB(t)
@@ -161,37 +138,8 @@ func TestCreditRepository_CreateGrantRollsBack(t *testing.T) {
 
 func TestCreditRepository_DBErrors(t *testing.T) {
 	ctx := context.Background()
-
-	t.Run("closed", func(t *testing.T) {
-		db, repo := newCreditDB(t)
-		sqlDB, err := db.DB()
-		require.NoError(t, err)
-		require.NoError(t, sqlDB.Close())
-		_, err = repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 1, ServiceID: 1, OrgID: "o1"}, _mappingIDs)
-		assert.Error(t, err)
-	})
-	t.Run("mapping fails", func(t *testing.T) {
-		db, repo := newCreditDB(t)
-		failNth(t, db, "create", 1)
-		_, err := repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 1, ServiceID: 1, OrgID: "o1"}, _mappingIDs)
-		assert.ErrorIs(t, err, errDB)
-
-		db, repo = newCreditDB(t)
-		failNth(t, db, "create", 1)
-		_, _, err = repo.CreateGrant(ctx, grantBucket(3, 100, _grantAt), grantEntry(4, 100, _grantAt), _mappingIDs)
-		assert.ErrorIs(t, err, errDB)
-	})
-	t.Run("upsert fails", func(t *testing.T) {
-		db, repo := newCreditDB(t)
-		failNth(t, db, "create", 2) // after the org's mapping
-		_, err := repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 1, ServiceID: 1, OrgID: "o1"}, _mappingIDs)
-		assert.ErrorIs(t, err, errDB)
-	})
-	t.Run("re-read fails", func(t *testing.T) {
-		db, repo := newCreditDB(t)
-		errBoom := errors.New("boom")
-		failOn(t, db, "org_limits", errBoom)
-		_, err := repo.UpsertOrgLimit(ctx, model.OrgLimit{ID: 1, ServiceID: 1, OrgID: "o1"}, _mappingIDs)
-		assert.ErrorIs(t, err, errBoom)
-	})
+	db, repo := newCreditDB(t)
+	failNth(t, db, "create", 1)
+	_, _, err := repo.CreateGrant(ctx, grantBucket(3, 100, _grantAt), grantEntry(4, 100, _grantAt), _mappingIDs)
+	assert.ErrorIs(t, err, errDB, "the mapping fails")
 }

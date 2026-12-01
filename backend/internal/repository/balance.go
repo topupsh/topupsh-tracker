@@ -28,14 +28,13 @@ type (
 		ListLedgerEntries(ctx context.Context, f LedgerFilter) ([]LedgerRow, error)
 	}
 
-	// Balance is a user's credits and their org's limits at one time.
+	// Balance is a user's plans, windows and grants at one time.
 	Balance struct {
 		Service model.Service
-		// OrgLimit is the org's limits row, or the defaults when the
-		// admin set none.
-		OrgLimit model.OrgLimit
-		// OrgUsed is the monthly credits the org's users spent this month.
-		OrgUsed int64
+		Plans   SubjectPlans
+		// Windows are the limits that apply to the user, org limits
+		// first, with their windows.
+		Windows []LimitWindow
 		// Buckets are the user's unexpired buckets, oldest first.
 		Buckets []model.CreditBucket
 	}
@@ -79,12 +78,11 @@ func (r *balanceRepository) GetBalance(ctx context.Context, serviceID int64, org
 		if b.Service, err = findService(tx, serviceID); err != nil {
 			return err
 		}
-		if b.OrgLimit, err = findOrgLimit(tx, b.Service, orgID); err != nil {
+		org, user := OrgMappingID(serviceID, orgID), UserMappingID(serviceID, orgID, userID)
+		if b.Plans, err = subjectPlans(tx, b.Service, org, user); err != nil {
 			return err
 		}
-		if err := tx.Model(&model.CreditBucket{}).
-			Where("service_id = ? AND org_mapping_id = ? AND bucket_type = ? AND created_at = ?", serviceID, OrgMappingID(serviceID, orgID), model.BucketTypeMonthly, MonthStart(at)).
-			Select("COALESCE(SUM(amount - remaining), 0)").Scan(&b.OrgUsed).Error; err != nil {
+		if b.Windows, err = limitWindows(tx, serviceID, org, user, b.Plans.Limits(), at); err != nil {
 			return err
 		}
 		return tx.Where("service_id = ? AND org_mapping_id = ? AND user_mapping_id = ? AND expires_at > ?",
@@ -148,22 +146,16 @@ func findService(q *gorm.DB, id int64) (model.Service, error) {
 	return s, err
 }
 
-// findOrgLimit returns the org's limits, or its service's default limits
-// when the admin set none.
-func findOrgLimit(q *gorm.DB, s model.Service, orgID string) (model.OrgLimit, error) {
-	var ol model.OrgLimit
-	err := q.Where("service_id = ? AND org_mapping_id = ?", s.ID, OrgMappingID(s.ID, orgID)).First(&ol).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return defaultOrgLimit(s, orgID), nil
+// limitWindows returns limits with their windows open at at for a user of
+// an org, by their mapping IDs.
+func limitWindows(q *gorm.DB, serviceID, org, user int64, limits []model.PlanLimit, at time.Time) ([]LimitWindow, error) {
+	windows := make([]LimitWindow, 0, len(limits))
+	for _, l := range limits {
+		w, err := currentWindow(q, serviceID, org, user, l, at)
+		if err != nil {
+			return nil, err
+		}
+		windows = append(windows, LimitWindow{Limit: l, Usage: w})
 	}
-	ol.OrgID = orgID
-	return ol, err
-}
-
-// defaultOrgLimit is the limits of an org of s the admin set none for.
-func defaultOrgLimit(s model.Service, orgID string) model.OrgLimit {
-	return model.OrgLimit{
-		ServiceID: s.ID, OrgMappingID: OrgMappingID(s.ID, orgID), OrgID: orgID,
-		MonthlyLimit: s.DefaultOrgLimit, UserLimit: s.DefaultUserLimit,
-	}
+	return windows, nil
 }

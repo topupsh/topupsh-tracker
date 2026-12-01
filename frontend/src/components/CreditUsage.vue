@@ -5,9 +5,10 @@
 -->
 
 <script setup>
-// A service's users with credits: what each spent of this month's
-// allowance, their grants and balance, and a form to grant credits.
+// A service's users: each one's plan, what they used of its user limits in
+// the windows open now and their grants, with a form to grant credits.
 import { onMounted, reactive, ref } from 'vue'
+import CreditWindows from './CreditWindows.vue'
 import { createGrant, listUserUsage } from '../api'
 import { useToasts } from '../composables/useToasts'
 import { CARD, HEADING, INPUT, LABEL, PRIMARY, SECONDARY, formatCredits, formatDateTime } from '../utils/credits'
@@ -17,8 +18,9 @@ const emit = defineEmits(['error'])
 
 const { notifyError, notifySuccess } = useToasts()
 
-// Columns: user, monthly used of allowance, grants, balance.
-const ROW = 'grid grid-cols-[minmax(0,1fr)_5.5rem_4rem] md:grid-cols-[minmax(0,1fr)_10rem_6rem_6rem] items-center gap-3 px-4'
+// Columns: user, plan, grants; the user windows below them, beside them
+// from md up.
+const ROW = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem] md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,16rem)_5rem] items-center gap-x-3 gap-y-2 px-4'
 
 const users = ref([])
 const truncated = ref(false)
@@ -76,7 +78,7 @@ onMounted(load)
       <div>
         <h2 :class="HEADING">Grant credits</h2>
         <p class="mt-1 text-[11px] text-gray-500 dark:text-zinc-400">
-          Extra credits for one user, on top of the monthly limits. They expire in a month. Pick a user below to fill in their org.
+          Extra credits for one user, spent after their plan and outside its limits. They expire in a month. Pick a user below to fill in their org.
         </p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem_auto] sm:items-end gap-3">
@@ -105,13 +107,17 @@ onMounted(load)
     <section :class="[CARD, 'overflow-hidden']">
       <div :class="[ROW, HEADING, 'py-2.5 border-b border-gray-100 dark:border-zinc-800']">
         <span>User</span>
-        <span class="text-right">Monthly used</span>
-        <span class="hidden md:block text-right">Grants</span>
-        <span class="text-right">Balance</span>
+        <span>Plan</span>
+        <span class="hidden md:block">User limits</span>
+        <span class="text-right md:order-last">Grants</span>
       </div>
       <p v-if="loading" class="px-4 py-6 text-[10px] font-black text-gray-300 dark:text-zinc-500 animate-pulse" data-test="usage-loading">Loading...</p>
       <p v-else-if="users.length === 0" class="px-4 py-6 text-xs text-gray-400 dark:text-zinc-500" data-test="usage-empty">
-        {{ filtered ? `No user of “${filtered}” has credits.` : 'No user has credits yet: a user appears after their first charge or grant.' }}
+        {{
+          filtered
+            ? `No user of “${filtered}” has a plan of their own, usage or grants.`
+            : 'No user yet: a user appears after their first charge, a grant or a plan of their own.'
+        }}
       </p>
       <ul v-else class="divide-y divide-gray-100 dark:divide-zinc-800">
         <li v-for="u in users" :key="`${u.org}/${u.user}`">
@@ -125,12 +131,15 @@ onMounted(load)
               <span class="block truncate font-mono font-semibold text-gray-900 dark:text-zinc-100">{{ u.user }}</span>
               <span class="block truncate text-[10px] text-gray-400 dark:text-zinc-500 font-mono">{{ u.org }}</span>
             </span>
-            <span class="text-right tabular-nums">
-              <span :class="u.monthlyUsed >= u.monthlyAllowance ? 'text-rose-600 dark:text-rose-400' : 'text-gray-900 dark:text-zinc-100'">{{ formatCredits(u.monthlyUsed) }}</span>
-              <span class="text-gray-400 dark:text-zinc-500"> / {{ formatCredits(u.monthlyAllowance) }}</span>
+            <span class="min-w-0 flex items-center gap-2">
+              <span v-if="u.plan" class="truncate font-mono text-gray-900 dark:text-zinc-100">{{ u.plan }}</span>
+              <span v-else class="text-gray-400 dark:text-zinc-500">No plan</span>
+              <span v-if="u.custom" class="shrink-0 rounded bg-gray-100 dark:bg-zinc-800 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-gray-500 dark:text-zinc-400">Own</span>
             </span>
-            <span class="hidden md:block text-right tabular-nums text-gray-500 dark:text-zinc-400">{{ formatCredits(u.grants) }}</span>
-            <span class="text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100">{{ formatCredits(u.balance) }}</span>
+            <span class="text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100 md:order-last">{{ formatCredits(u.grants) }}</span>
+            <span class="col-span-3 md:col-span-1 min-w-0">
+              <CreditWindows :windows="u.windows" :empty="u.plan ? 'No user limits' : 'Grants only'" />
+            </span>
           </button>
         </li>
       </ul>
