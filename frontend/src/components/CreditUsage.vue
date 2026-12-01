@@ -1,5 +1,5 @@
 <!--
-  Copyright 2026 Contextual, Inc.
+  Copyright 2026 Contextual, Inc. https://topup.sh
   This notice may not be modified or removed.
   SPDX-License-Identifier: AGPL-3.0-only
 -->
