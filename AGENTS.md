@@ -11,4 +11,5 @@
   // SPDX-License-Identifier: AGPL-3.0-only
   ```
 - every environment variable topupsh-tracker reads or documents (backend config placeholders, CLI, Dockerfile, install scripts, Makefile, Vite config, `.env.example`, README) starts with `TOPUPSH_`, e.g. `TOPUPSH_PORT`; no exceptions, never add an unprefixed one
+- run `make hooks` once per clone: pre-commit gofmts staged Go files, pre-push runs the copyright check CI runs
 - `make lint` (golangci-lint on backend and cli, ESLint, copyright) must pass; CI runs it in the Lint and Copyright workflows

@@ -48,6 +48,9 @@ export const COMMENT = Object.freeze({
 /** Files keyed by name rather than extension. */
 const NAMED = new Set(['Dockerfile', 'Makefile'])
 
+/** Git hooks: shell scripts that git finds by name, so they have no extension. */
+const HOOK = /(^|\/)\.githooks\/[^/]+$/
+
 /** Dependencies and build output: not ours, and regenerated anyway. */
 const NOT_OURS = /(^|\/)(node_modules|dist|coverage)\//
 
@@ -67,11 +70,15 @@ export function extensionOf(path) {
   return dot > slash ? name.slice(dot) : ''
 }
 
-/** The key into COMMENT: the name for Dockerfile and Makefile, else the extension. */
+/**
+ * The key into COMMENT: the name for Dockerfile and Makefile, '.sh' for a git
+ * hook, else the extension.
+ */
 export function kindOf(path) {
   const name = String(path ?? '')
   const base = name.slice(name.lastIndexOf('/') + 1)
-  return NAMED.has(base) ? base : extensionOf(name)
+  if (NAMED.has(base)) return base
+  return HOOK.test(name) ? '.sh' : extensionOf(name)
 }
 
 /** Whether a path is one of ours to mark. */

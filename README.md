@@ -30,4 +30,5 @@ make build    # bin/topupsh-tracker with the SPA embedded
 make test     # backend and frontend, 100% coverage
 make lint     # golangci-lint, ESLint, copyright notice
 make docker   # container image, serves on 2027
+make hooks    # git hooks: gofmt staged Go files, check copyright before push
 ```

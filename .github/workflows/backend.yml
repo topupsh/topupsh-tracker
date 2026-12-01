@@ -80,3 +80,50 @@ jobs:
           }
           go tool cover -func=coverage.out | tail -1
         working-directory: backend
+
+  postgres:
+    # SQLite ignores row locks and a varchar's length; Postgres does not. The
+    # concurrency tests (one ledger writer per service, each bucket expired
+    # once) run their postgres subtests here, where TOPUPSH_TEST_POSTGRES_DSN
+    # is set; everywhere else they skip.
+    name: Test on Postgres
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: topupsh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Test
+        # A postgres subtest that skips would still pass, so the log has to
+        # show at least one ran and none skipped.
+        shell: bash
+        run: |
+          go test -race -v ./internal/repository/ -run 'Concurrent' | tee test.log
+          if grep -- '--- SKIP' test.log || ! grep -q -- '--- PASS: .*/postgres' test.log; then
+            echo "::error::the postgres subtests did not run"
+            exit 1
+          fi
+        working-directory: backend
+        env:
+          TOPUPSH_TEST_POSTGRES_DSN: host=localhost port=5432 user=postgres password=postgres dbname=topupsh sslmode=disable
