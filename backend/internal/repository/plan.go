@@ -20,7 +20,7 @@ import (
 
 // ErrPlanInUse is returned when deleting a plan that an org or user is on
 // or that is its service's default.
-var ErrPlanInUse = errors.New("plan is in use")
+const ErrPlanInUse errstr = "plan is in use"
 
 type (
 	// PlanRepository persists a service's plans and who is on them.

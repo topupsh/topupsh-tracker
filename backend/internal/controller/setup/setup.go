@@ -50,13 +50,13 @@ var (
 	_builtinProviders = map[string]bool{"google": true, "github": true}
 )
 
-var (
+const (
 	// ErrInvalidRootToken is returned for a wrong root access token.
-	ErrInvalidRootToken = errors.New("invalid root access token")
+	ErrInvalidRootToken errstr = "invalid root access token"
 	// ErrUnauthorized is returned for a missing or invalid root session.
-	ErrUnauthorized = errors.New("unauthorized")
+	ErrUnauthorized errstr = "unauthorized"
 	// ErrInvalidSettings wraps a settings validation failure.
-	ErrInvalidSettings = errors.New("invalid settings")
+	ErrInvalidSettings errstr = "invalid settings"
 )
 
 type (

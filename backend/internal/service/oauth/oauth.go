@@ -12,7 +12,6 @@ package oauth
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -28,7 +27,7 @@ const (
 
 // ErrNoVerifiedEmail is returned when the provider has no verified email
 // for the user; accounts are keyed by verified email.
-var ErrNoVerifiedEmail = errors.New("oauth: no verified email")
+const ErrNoVerifiedEmail errstr = "oauth: no verified email"
 
 type (
 	// Provider is a single OAuth identity provider.

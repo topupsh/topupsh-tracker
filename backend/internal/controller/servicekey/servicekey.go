@@ -38,19 +38,19 @@ const (
 	_shownPrefixLen = len(KeyPrefix) + 8
 )
 
-var (
+const (
 	// ErrInvalidServiceName is returned for a name that is not 1 to 64
 	// lowercase letters, digits or dashes, starting with a letter or digit.
-	ErrInvalidServiceName = errors.New("invalid service name")
+	ErrInvalidServiceName errstr = "invalid service name"
 	// ErrServiceNotFound is returned for an unknown service.
-	ErrServiceNotFound = errors.New("service not found")
+	ErrServiceNotFound errstr = "service not found"
 	// ErrKeyNotFound is returned for a key the service does not have.
-	ErrKeyNotFound = errors.New("api key not found")
+	ErrKeyNotFound errstr = "api key not found"
 	// ErrInvalidKey is returned for a key that is unknown or revoked.
-	ErrInvalidKey = errors.New("invalid api key")
-
-	_serviceName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	ErrInvalidKey errstr = "invalid api key"
 )
+
+var _serviceName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 type (
 	// Controller manages service API keys.

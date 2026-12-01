@@ -36,7 +36,7 @@ const (
 )
 
 // ErrInvalidToken is returned for any token that fails validation.
-var ErrInvalidToken = errors.New("invalid token")
+const ErrInvalidToken errstr = "invalid token"
 
 type (
 	// Service creates and validates tokens.

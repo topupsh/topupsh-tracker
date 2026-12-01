@@ -64,6 +64,7 @@ Views define the external structures, like JSON inputs/outputs.
 - **Param validation:** Always check for missing route parameters inside `FromHTTPRequestTo...RequestEntity` and return `nil` if validation fails.
 - **Payload transformation:** Return raw `[]byte` payloads from `...ToHTTPResponse` mappers using `json.Marshal` internally, preventing the caller (handler) from doing repetitive marshaling.
 - **Transport:** RESTFul API best practices for routes and input/ouput views.
+- **Sentinel errors:** declare them as constants of the package's unexported `errstr` type (defined with its `Error()` method in the package's `errors.go`), e.g. `const ErrPlanNotFound errstr = "plan not found"`, never as `var ErrX = errors.New(...)`. A package that gets its first sentinel error adds `errors.go` and an `errors_test.go` covering `Error()`. Keep the type per package: two packages' errors with the same text then stay distinct under `errors.Is`.
 
 ## 4. Backend Service Testing & Mocking Design
 

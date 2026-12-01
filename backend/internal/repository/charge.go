@@ -17,13 +17,13 @@ import (
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/model"
 )
 
-var (
+const (
 	// ErrRequestConflict is returned when a request ID is reused for
 	// another request: a charge of a different org, user or number of
 	// credits, or a refund of another charge.
-	ErrRequestConflict = errors.New("request id was used for another request")
+	ErrRequestConflict errstr = "request id was used for another request"
 	// ErrNotCharged is returned when refunding a refused charge.
-	ErrNotCharged = errors.New("charge was refused")
+	ErrNotCharged errstr = "charge was refused"
 )
 
 type (

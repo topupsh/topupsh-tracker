@@ -35,7 +35,7 @@ const (
 )
 
 // ErrUserNotFound is returned for an unknown user.
-var ErrUserNotFound = errors.New("user not found")
+const ErrUserNotFound errstr = "user not found"
 
 type (
 	// Controller reports on every account.
