@@ -13,6 +13,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/topupsh/topupsh-tracker/backend/internal/data/entity"
 )
@@ -53,6 +54,23 @@ func TestFromHTTPRequestToAssignPlanRequestEntity(t *testing.T) {
 	assert.Nil(t, read(route, "/orgs/o1/plan", `{"plan":"pro"}`), "product is required")
 	assert.Nil(t, read(route, "/orgs/o1/plan", `nope`))
 	assert.Nil(t, read("/plan", "/plan", `{"product":"mesher"}`))
+	assert.Equal(t, &entity.AssignPlanRequest{ProductName: "mesher", OrgID: "acme/eu", UserID: "a b", Plan: "pro"},
+		read(userRoute, "/orgs/acme%2Feu/users/a%20b/plan", `{"product":"mesher","plan":"pro"}`), "escaped IDs are unescaped")
+	// httptest.NewRequest refuses a malformed escape, so send it as is.
+	malformed := func(route, target string) *entity.AssignPlanRequest {
+		var got *entity.AssignPlanRequest
+		req := httptest.NewRequest(http.MethodGet, "/", strings.NewReader(`{"product":"mesher"}`))
+		ran := false
+		req.URL.Opaque = target
+		run(t, route, req, func(c fiber.Ctx) {
+			got = FromHTTPRequestToAssignPlanRequestEntity(c)
+			ran = true
+		})
+		require.True(t, ran, "the route matched")
+		return got
+	}
+	assert.Nil(t, malformed(route, "/orgs/bad%zz/plan"), "a malformed org escape")
+	assert.Nil(t, malformed(userRoute, "/orgs/o1/users/bad%zz/plan"), "a malformed user escape")
 }
 
 func TestFromAssignPlanResponseEntityToHTTPResponse(t *testing.T) {

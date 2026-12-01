@@ -6,6 +6,7 @@ package api
 
 import (
 	"encoding/json"
+	"net/url"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -43,7 +44,7 @@ func FromHTTPRequestToSetProductDefaultsRequestEntity(c fiber.Ctx) *entity.SetPr
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || name == "" {
 		return nil
 	}
-	return &entity.SetProductDefaultsRequest{ProductName: name, Plan: fromOptional(rq.Plan)}
+	return &entity.SetProductDefaultsRequest{ProductName: name, CallerProductID: callerProductID(c), Plan: fromOptional(rq.Plan)}
 }
 
 func FromSetProductDefaultsResponseEntityToHTTPResponse(rs *entity.SetProductDefaultsResponse) []byte {
@@ -57,7 +58,7 @@ func FromHTTPRequestToListPlansRequestEntity(c fiber.Ctx) *entity.ListPlansReque
 	if name == "" {
 		return nil
 	}
-	return &entity.ListPlansRequest{ProductName: name}
+	return &entity.ListPlansRequest{ProductName: name, CallerProductID: callerProductID(c)}
 }
 
 // FromListPlansResponseEntityToHTTPResponse renders a product's plans.
@@ -80,7 +81,7 @@ func FromHTTPRequestToSavePlanRequestEntity(c fiber.Ctx) *entity.SavePlanRequest
 			Scope: entity.LimitScope(l.Scope), Window: entity.WindowType(l.Window), Unit: entity.PeriodUnit(l.Unit), Count: l.Count, Credits: l.Credits,
 		}
 	}
-	return &entity.SavePlanRequest{ProductName: name, Name: plan, Limits: limits}
+	return &entity.SavePlanRequest{ProductName: name, CallerProductID: callerProductID(c), Name: plan, Limits: limits}
 }
 
 // FromSavePlanResponseEntityToHTTPResponse renders the saved plan.
@@ -95,20 +96,22 @@ func FromHTTPRequestToDeletePlanRequestEntity(c fiber.Ctx) *entity.DeletePlanReq
 	if name == "" || plan == "" {
 		return nil
 	}
-	return &entity.DeletePlanRequest{ProductName: name, Name: plan}
+	return &entity.DeletePlanRequest{ProductName: name, CallerProductID: callerProductID(c), Name: plan}
 }
 
 // FromHTTPRequestToAssignPlanRequestEntity reads PUT
 // /api/v1/orgs/:org/plan and PUT /api/v1/orgs/:org/users/:user/plan;
 // product is required, a missing or null plan takes the org or user off
-// its own.
+// its own. The org and user IDs are path-escaped, so an ID may hold any
+// character, '/' included.
 func FromHTTPRequestToAssignPlanRequestEntity(c fiber.Ctx) *entity.AssignPlanRequest {
 	var rq view.AssignPlanRequest
-	org := c.Params("org")
-	if err := json.Unmarshal(c.Body(), &rq); err != nil || org == "" || rq.Product == "" {
+	org, errOrg := url.PathUnescape(c.Params("org"))
+	user, errUser := url.PathUnescape(c.Params("user"))
+	if err := json.Unmarshal(c.Body(), &rq); err != nil || errOrg != nil || errUser != nil || org == "" || rq.Product == "" {
 		return nil
 	}
-	return &entity.AssignPlanRequest{ProductName: rq.Product, OrgID: org, UserID: c.Params("user"), Plan: fromOptional(rq.Plan)}
+	return &entity.AssignPlanRequest{ProductName: rq.Product, CallerProductID: callerProductID(c), OrgID: org, UserID: user, Plan: fromOptional(rq.Plan)}
 }
 
 // FromAssignPlanResponseEntityToHTTPResponse renders the assignment.
@@ -250,7 +253,7 @@ func FromHTTPRequestToCreateGrantRequestEntity(c fiber.Ctx) *entity.CreateGrantR
 	if err := json.Unmarshal(c.Body(), &rq); err != nil || rq.Product == "" {
 		return nil
 	}
-	return &entity.CreateGrantRequest{RequestID: rq.RequestID, ProductName: rq.Product, OrgID: rq.Org, UserID: rq.User, Credits: rq.Credits}
+	return &entity.CreateGrantRequest{RequestID: rq.RequestID, ProductName: rq.Product, CallerProductID: callerProductID(c), OrgID: rq.Org, UserID: rq.User, Credits: rq.Credits}
 }
 
 // FromCreateGrantResponseEntityToHTTPResponse renders the new grant.
@@ -267,4 +270,11 @@ func FromCreateGrantResponseEntityToHTTPResponse(rs *entity.CreateGrantResponse)
 		ExpiresAt:    rs.Bucket.ExpiresAt.UTC().Format(time.RFC3339),
 		BalanceAfter: rs.LedgerEntry.BalanceAfter,
 	})
+}
+
+// callerProductID is the product whose API key made the call, as the
+// manager auth middleware stores it; 0 for the root admin.
+func callerProductID(c fiber.Ctx) int64 {
+	id, _ := c.Locals(LocalProductID).(int64)
+	return id
 }

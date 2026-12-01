@@ -13,7 +13,9 @@ import (
 	mapper "github.com/topupsh/topupsh-tracker/backend/internal/mapper/api"
 )
 
-// CreditAdmin handles the root-only credit settings routes.
+// CreditAdmin handles the credit settings routes: root-only, except plans,
+// default plans, plan assignments and grants, which a product's key may
+// manage for its own product.
 type CreditAdmin struct {
 	controller creditadminctrl.Controller
 }
@@ -158,6 +160,8 @@ func (h *CreditAdmin) sendError(c fiber.Ctx, err error, msg string) error {
 		errors.Is(err, creditadminctrl.ErrInvalidCredits),
 		errors.Is(err, creditadminctrl.ErrInvalidRequestID):
 		return sendError(c, fiber.StatusBadRequest, err.Error())
+	case errors.Is(err, creditadminctrl.ErrForbidden):
+		return sendError(c, fiber.StatusForbidden, err.Error())
 	case errors.Is(err, creditadminctrl.ErrRequestConflict),
 		errors.Is(err, creditadminctrl.ErrPlanInUse):
 		return sendError(c, fiber.StatusConflict, err.Error())
